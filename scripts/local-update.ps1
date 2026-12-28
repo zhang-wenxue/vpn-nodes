@@ -56,16 +56,16 @@ try {
   & git commit -m ("chore: update node data (local {0})" -f (Get-Date -Format "yyyy-MM-dd HH:mm"))
   if ($LASTEXITCODE -ne 0) { throw "git commit failed" }
 
-  # 先直接 push；只有被远端拒绝（非 fast-forward）时才拉取变基
-  if (-not (Invoke-GitRetry @("push", "origin", "main") 2)) {
+  # Push directly first; pull/rebase only when push is rejected.
+  if (-not (Invoke-GitRetry -gitArgs @("push", "origin", "main") -attempts 2)) {
     Log "push failed (network or remote ahead); trying pull --rebase"
-    if (-not (Invoke-GitRetry @("pull", "--rebase", "origin", "main") 3)) {
+    if (-not (Invoke-GitRetry -gitArgs @("pull", "--rebase", "origin", "main") -attempts 3)) {
       if ((Test-Path ".git/rebase-merge") -or (Test-Path ".git/rebase-apply")) {
         & git rebase --abort
       }
       throw "git pull --rebase failed; local commit kept for next run"
     }
-    if (-not (Invoke-GitRetry @("push", "origin", "main") 4)) {
+    if (-not (Invoke-GitRetry -gitArgs @("push", "origin", "main") -attempts 4)) {
       throw "git push failed; local commit kept for next run"
     }
   }
