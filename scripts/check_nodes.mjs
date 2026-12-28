@@ -1026,7 +1026,7 @@ async function main() {
       stats: {
         sources: SOURCES.length,
         okSources: okSources.length,
-        links: totalLinks,
+        links: parsed.length,
         parsed: parsed.length,
         deduped: deduped.length,
         tcpReachable: tcpOk.length,
