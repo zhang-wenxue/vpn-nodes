@@ -951,9 +951,12 @@ async function main() {
   log(`源成功 ${okSources.length}/${SOURCES.length}，提取 ${totalLinks} 条链接`);
 
   if (okSources.length === 0) {
-    fs.writeFileSync(path.join(DATA_DIR, "nodes.json"), JSON.stringify({ ok: false, error: "all sources failed", updatedAt: nowISO(), nodes: [] }, null, 2));
-    log("全部源不可用，写入空结果");
-    process.exitCode = 2;
+    const payload = { ok: false, error: "all sources failed", updatedAt: nowISO(), nodes: [], stats: { sources: SOURCES.length, okSources: 0, links: 0, parsed: 0, deduped: 0, tcpReachable: 0, usable: 0, out: 0 } };
+    fs.writeFileSync(path.join(DATA_DIR, "nodes.json"), JSON.stringify(payload, null, 2));
+    fs.writeFileSync(path.join(DATA_DIR, "sub.txt"), "");
+    fs.writeFileSync(path.join(DATA_DIR, "sub-base64.txt"), "");
+    fs.writeFileSync(path.join(DATA_DIR, "nodes.js"), "window.__NODES_DATA__ = " + JSON.stringify(payload) + ";\n");
+    log("全部源不可用，已写入空结果");
     return;
   }
 
@@ -1015,9 +1018,12 @@ async function main() {
   }
 
   if (usable.length === 0) {
-    fs.writeFileSync(path.join(DATA_DIR, "nodes.json"), JSON.stringify({ ok: false, error: "no usable", updatedAt: nowISO(), nodes: [] }, null, 2));
-    log("没有可用节点，退出");
-    process.exitCode = 2;
+    const payload = { ok: false, error: "no usable", updatedAt: nowISO(), nodes: [], stats: { sources: SOURCES.length, okSources, links: links.length, parsed: parsed.length, deduped: deduped.length, tcpReachable: tcpOk.length, usable: 0, out: 0 } };
+    fs.writeFileSync(path.join(DATA_DIR, "nodes.json"), JSON.stringify(payload, null, 2));
+    fs.writeFileSync(path.join(DATA_DIR, "sub.txt"), "");
+    fs.writeFileSync(path.join(DATA_DIR, "sub-base64.txt"), "");
+    fs.writeFileSync(path.join(DATA_DIR, "nodes.js"), "window.__NODES_DATA__ = " + JSON.stringify(payload) + ";\n");
+    log("没有可用节点（本次检测未发现可连通节点），已写入空结果");
     return;
   }
 
