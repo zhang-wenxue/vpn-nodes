@@ -19,10 +19,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "20"
 
@@ -55,13 +55,13 @@ jobs:
       - name: Run node checker
         env:
           INPUT_DIR: data
-          MAX_CANDIDATES: "300"
+          MAX_CANDIDATES: "200"
           TCP_CONCURRENCY: "64"
-          TCP_TIMEOUT_MS: "2500"
-          PROXY_TEST_CONCURRENCY: "6"
-          PROXY_TEST_TIMEOUT_MS: "10000"
-          SPEED_BYTES: "524288"
-          SLOWEST_ALLOWED_MS: "6000"
+          TCP_TIMEOUT_MS: "2000"
+          PROXY_TEST_CONCURRENCY: "4"
+          PROXY_TEST_TIMEOUT_MS: "8000"
+          SPEED_BYTES: "262144"
+          SLOWEST_ALLOWED_MS: "4500"
           ENABLE_SPEED: "1"
         run: |
           set -euo pipefail
@@ -79,7 +79,3 @@ jobs:
             git commit -m "chore: update node data ($(date -u +'%Y-%m-%d %H:%M UTC'))"
             git push
           fi
-<<<<<<< HEAD
-
-=======
->>>>>>> 11ef504 (init vpn nodes app)
