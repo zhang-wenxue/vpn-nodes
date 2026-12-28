@@ -1018,7 +1018,22 @@ async function main() {
   }
 
   if (usable.length === 0) {
-    const payload = { ok: false, error: "no usable", updatedAt: nowISO(), nodes: [], stats: { sources: SOURCES.length, okSources, links: links.length, parsed: parsed.length, deduped: deduped.length, tcpReachable: tcpOk.length, usable: 0, out: 0 } };
+    const payload = {
+      ok: false,
+      error: "no usable",
+      updatedAt: nowISO(),
+      nodes: [],
+      stats: {
+        sources: SOURCES.length,
+        okSources: okSources.length,
+        links: totalLinks,
+        parsed: parsed.length,
+        deduped: deduped.length,
+        tcpReachable: tcpOk.length,
+        usable: 0,
+        out: 0
+      }
+    };
     fs.writeFileSync(path.join(DATA_DIR, "nodes.json"), JSON.stringify(payload, null, 2));
     fs.writeFileSync(path.join(DATA_DIR, "sub.txt"), "");
     fs.writeFileSync(path.join(DATA_DIR, "sub-base64.txt"), "");
