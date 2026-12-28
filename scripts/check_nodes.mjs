@@ -1098,14 +1098,40 @@ async function main() {
 
   const safe = securityFilter(parsed);
   const deduped = dedupe(safe);
+
+  // 置顶节点：来源已删除但本地仍可用的节点，始终进入候选池并优先保留
+  const pinnedPath = path.join(DATA_DIR, "pinned.txt");
+  if (fs.existsSync(pinnedPath)) {
+    const pinnedLinks = extractLinks(fs.readFileSync(pinnedPath, "utf8"));
+    const byKey = new Map(deduped.map((n) => [`${n.host.toLowerCase()}:${n.port}:${n.proto}`, n]));
+    let addedPinned = 0;
+    let mergedPinned = 0;
+    for (const link of pinnedLinks) {
+      const pn = parseNode(link, "pinned");
+      if (!pn || !securityFilter([pn]).length) continue;
+      const k = `${pn.host.toLowerCase()}:${pn.port}:${pn.proto}`;
+      if (byKey.has(k)) {
+        const ex = byKey.get(k);
+        if (!ex.pinned) { ex.pinned = true; ex.trusted = true; mergedPinned++; }
+      } else {
+        pn.pinned = true;
+        pn.trusted = true;
+        byKey.set(k, pn);
+        deduped.push(pn);
+        addedPinned++;
+      }
+    }
+    log(`置顶节点 ${pinnedLinks.length} 条（新增 ${addedPinned}，复用 ${mergedPinned}）`);
+  }
   log(`安全清洗+去重后 ${deduped.length} 条`);
 
-  // 近大陆优先：先按地区优先级排序，再取候选池
+  // 近大陆优先：先按地区优先级排序，再取候选池；置顶节点单独保底
+  const pinnedNodes = deduped.filter((n) => n.pinned);
   const preferred = deduped
-    .filter((n) => PREFERRED_REGIONS.has(n.region))
+    .filter((n) => !n.pinned && PREFERRED_REGIONS.has(n.region))
     .sort((a, b) => (a.pri ?? 99) - (b.pri ?? 99) || a.proto.localeCompare(b.proto));
   const others = deduped
-    .filter((n) => !PREFERRED_REGIONS.has(n.region))
+    .filter((n) => !n.pinned && !PREFERRED_REGIONS.has(n.region))
     .sort((a, b) => (a.pri ?? 99) - (b.pri ?? 99));
 
   // 按 (地区, 协议) 分桶轮询抽样，避免候选全挤在同一地区/协议
@@ -1160,19 +1186,23 @@ async function main() {
   const trustedPreferred = preferred.filter((n) => n.trusted);
   const preferredNonUdp = preferred.filter((n) => !UDP_PROTOS.has(n.proto));
   const preferredUdp = preferred.filter((n) => UDP_PROTOS.has(n.proto));
-  const udpQuota = Math.min(preferredUdp.length, Math.floor(MAX_CANDIDATES * UDP_SHARE));
-  let candidates = pickWithTrusted(preferredNonUdp, MAX_CANDIDATES - udpQuota);
-  if (candidates.length < MAX_CANDIDATES && preferredUdp.length) {
-    candidates = candidates.concat(pickWithTrusted(preferredUdp, MAX_CANDIDATES - candidates.length));
+  let candidates = pinnedNodes.slice(0, MAX_CANDIDATES);
+  const pinnedCount = candidates.length;
+  const budget = MAX_CANDIDATES - pinnedCount;
+  const udpQuota = Math.min(preferredUdp.length, Math.floor(budget * UDP_SHARE));
+  let picked = pickWithTrusted(preferredNonUdp, budget - udpQuota);
+  if (picked.length < budget && preferredUdp.length) {
+    picked = picked.concat(pickWithTrusted(preferredUdp, budget - picked.length));
   }
-  if (preferred.length < LIMIT) {
-    const pickedKeys = new Set(candidates.map(nodeKey));
+  if (preferred.length < LIMIT && picked.length < budget) {
+    const pickedKeys = new Set(picked.map(nodeKey));
     const restOthers = others.filter((n) => !pickedKeys.has(nodeKey(n)));
-    candidates = candidates.concat(pickWithTrusted(restOthers, MAX_CANDIDATES - candidates.length));
+    picked = picked.concat(pickWithTrusted(restOthers, budget - picked.length));
   }
+  candidates = candidates.concat(picked);
   const udpCount = candidates.filter((n) => UDP_PROTOS.has(n.proto)).length;
   const trustedCount = candidates.filter((n) => n.trusted).length;
-  log(`候选 ${candidates.length} 条（近大陆 ${preferred.length} / 其他 ${others.length}，其中精选 ${trustedPreferred.length} 入池 ${trustedCount}，UDP ${udpCount} 条）`);
+  log(`候选 ${candidates.length} 条（置顶 ${pinnedCount}，近大陆 ${preferred.length} / 其他 ${others.length}，其中精选 ${trustedPreferred.length} 入池 ${trustedCount}，UDP ${udpCount} 条）`);
 
   log(`TCP 探测（并发 ${TCP_CONCURRENCY}, 超时 ${TCP_TIMEOUT_MS}ms）...`);
   const tcp = await mapConcurrent(candidates, TCP_CONCURRENCY, async (n) => ({
@@ -1240,9 +1270,10 @@ async function main() {
     return;
   }
 
-  // 排序：已验证优先，其次延迟，最后地区
+  // 排序：已验证优先，其次置顶节点，最后延迟/地区
   usable.sort((a, b) => {
     if (a.verified !== b.verified) return a.verified ? -1 : 1;
+    if (!!a.node.pinned !== !!b.node.pinned) return a.node.pinned ? -1 : 1;
     const am = a.ms || 999999;
     const bm = b.ms || 999999;
     if (am !== bm) return am - bm;
@@ -1294,6 +1325,7 @@ async function main() {
     }
     usable.sort((a, b) => {
       if (a.verified !== b.verified) return a.verified ? -1 : 1;
+      if (!!a.node.pinned !== !!b.node.pinned) return a.node.pinned ? -1 : 1;
       if (a.mbps !== b.mbps) return b.mbps - a.mbps;
       const am = a.ms || 999999;
       const bm = b.ms || 999999;
@@ -1305,6 +1337,7 @@ async function main() {
     // 未测速：按延迟/地区排序
     usable.sort((a, b) => {
       if (a.verified !== b.verified) return a.verified ? -1 : 1;
+      if (!!a.node.pinned !== !!b.node.pinned) return a.node.pinned ? -1 : 1;
       const am = a.ms || 999999;
       const bm = b.ms || 999999;
       if (am !== bm) return am - bm;
@@ -1320,6 +1353,7 @@ async function main() {
     region: node.region,
     flag: node.flag,
     source: node.source,
+    pinned: !!node.pinned,
     insecure: !!node.insecure,
     verified: !!verified,
     latencyMs: typeof ms === "number" && ms > 0 ? ms : null,
