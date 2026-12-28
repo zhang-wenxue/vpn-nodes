@@ -1,0 +1,10 @@
+# local binaries / temp
+sing-box
+sing-box.exe
+*.exe
+*.zip
+*.tar.gz
+_tmp_*/
+_tmp_*
+.DS_Store
+Thumbs.db

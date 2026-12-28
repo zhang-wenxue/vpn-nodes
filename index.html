@@ -1,0 +1,373 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0f1115" />
+<title>杩戝ぇ闄嗚妭鐐?路 10 鏉″彲鐢?/title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --line:#2a2f3a;
+    --text:#e8eaf0; --muted:#9aa3b2; --accent:#4da3ff; --ok:#35d07f; --warn:#ffb020; --danger:#ff5d5d;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:radial-gradient(1200px 600px at 50% -10%, #1b2740 0%, var(--bg) 60%) fixed;
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",Roboto,Arial,sans-serif;
+    font-size:15px;line-height:1.45;-webkit-text-size-adjust:100%;
+  }
+  .wrap{max-width:820px;margin:0 auto;padding:18px 14px 40px}
+  h1{font-size:20px;margin:0 0 4px}
+  h1 span{color:var(--accent)}
+  .sub{color:var(--muted);font-size:13px;margin:0 0 12px}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 14px}
+  .badge{font-size:12px;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 10px;white-space:nowrap}
+  .badge.ok{color:var(--ok);border-color:#1f4a33}
+  .badge.bad{color:var(--danger);border-color:#4a2323}
+  button{font:inherit;font-size:14px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 14px;cursor:pointer;transition:.15s}
+  button:hover{border-color:#3b4354}
+  button:active{transform:translateY(1px)}
+  button:disabled{opacity:.55;cursor:not-allowed}
+  button.primary{background:linear-gradient(180deg,#2f7fe0,#1f63b8);border-color:#2f7fe0;color:#fff;font-weight:600}
+  button.primary.done{background:linear-gradient(180deg,#2bb673,#1e9a5e);border-color:#2bb673}
+  .note{font-size:12.5px;color:var(--muted);background:#141821;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 14px}
+  .note b{color:var(--text)}
+  .list{display:flex;flex-direction:column;gap:10px}
+  .card{background:linear-gradient(180deg,var(--panel),#14171d);border:1px solid var(--line);border-radius:14px;padding:12px 12px 12px 16px;position:relative;overflow:hidden}
+  .card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:linear-gradient(180deg,var(--accent),#7a5cff)}
+  .card:nth-child(2)::before{background:linear-gradient(180deg,#35d07f,#1fa97a)}
+  .card:nth-child(3)::before{background:linear-gradient(180deg,#ffb020,#e08b12)}
+  .card:nth-child(4)::before{background:linear-gradient(180deg,#ff6b9d,#d9446f)}
+  .card:nth-child(5)::before{background:linear-gradient(180deg,#7aa2ff,#4b6fe0)}
+  .card:nth-child(n+6)::before{background:linear-gradient(180deg,#9a8cff,#6b56d9)}
+  .row1{display:flex;align-items:center;gap:9px}
+  .rank{width:24px;height:24px;flex:0 0 24px;border-radius:8px;display:grid;place-items:center;font-size:12.5px;font-weight:700;color:#0b0d10;background:linear-gradient(180deg,#9fc4ff,#5f94e0)}
+  .flag{font-size:18px;line-height:1}
+  .name{flex:1;min-width:0;font-weight:600;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .src{font-size:11px;color:var(--muted);background:#1b1f27;border:1px solid var(--line);border-radius:999px;padding:2px 8px;white-space:nowrap}
+  .meta{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0 10px}
+  .pill{font-size:11.5px;color:#c8cedb;background:#1b1f27;border:1px solid var(--line);border-radius:8px;padding:3px 8px}
+  .pill.proto{background:#16233a;border-color:#24405f;color:#9cc6ff}
+  .pill.region{background:#16291f;border-color:#22442f;color:#8ce0ae}
+  .pill.ok2{background:#10241a;border-color:#1e4029;color:#7fe3ac}
+  .pill.warn{background:#2b2113;border-color:#4a3a1c;color:#ffcf7a}
+  .link{font-size:11.5px;color:#8d96a6;background:#0d1015;border:1px solid #1d222b;border-radius:9px;padding:8px 9px;word-break:break-all;max-height:56px;overflow:hidden}
+  .actions{display:flex;gap:8px;margin-top:9px}
+  .actions button{flex:1;padding:9px 10px;font-size:13.5px}
+  .actions button.copy{background:linear-gradient(180deg,#2b7be0,#1d5fb4);border-color:#2b7be0;color:#fff;font-weight:600}
+  .actions button.copy.done{background:linear-gradient(180deg,#2bb673,#1e9a5e);border-color:#2bb673}
+  .foot{color:#6f7887;font-size:12px;text-align:center;margin:18px 0 0;line-height:1.6}
+  .empty{text-align:center;color:var(--muted);padding:30px 10px;font-size:14px}
+  .empty .big{font-size:32px;display:block;margin-bottom:8px}
+  details{margin-top:14px}
+  summary{cursor:pointer;color:var(--muted);font-size:13px}
+  .log{margin-top:8px;font-size:12px;color:#8d96a6;line-height:1.7}
+  .log .fail{color:#e08b8b}
+  .log .okc{color:#8ce0ae}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>杩戝ぇ闄嗚妭鐐?<span>路 20 鏉″彲鐢?/span></h1>
+    <p class="sub">GitHub Actions 瀹氭椂鈥滄祴閫?鈫?娴嬮€?鈫?浼橀€夆€濓紝鍓嶇鍙鍙?1 涓?JSON锛岀寮€</p>
+  </header>
+
+  <div class="bar">
+    <span class="badge" id="status">鍔犺浇涓€?/span>
+    <span class="badge" id="count">鈥?/span>
+    <button class="primary" id="copyAll">馃搵 涓€閿鍒跺叏閮?/button>
+    <button id="reload">馃攧 鍒锋柊</button>
+  </div>
+
+  <div class="note">
+    <b>浣跨敤鏂规硶</b>锛氱偣鈥滀竴閿鍒跺叏閮ㄢ€?鈫?鎵撳紑 v2rayNG / NekoBox 鈫?浠庡壀璐存澘瀵煎叆锛堟垨閫愭潯鈥滃鍒舵鑺傜偣鈥濈矘璐达級鈫?杩炴帴銆?br />
+    鍏嶈垂鑺傜偣鏃舵晥鐭€佸彲鑳藉け鏁堬紱杩炰笉涓婄偣鈥滒煍?鍒锋柊鈥濓紙涔熶細绛?Actions 鏇存柊锛夈€傛湰椤甸潰涓嶅瓨鍌ㄤ綘鐨勪换浣曚俊鎭€?  </div>
+
+  <div id="list" class="list"></div>
+
+  <div id="fallbackNote"></div>
+
+  <details>
+    <summary>鏁版嵁鐘舵€?/ 鏉ユ簮</summary>
+    <div class="log" id="log"></div>
+  </details>
+
+  <p class="foot">
+    鍏嶈垂鑺傜偣浠呬緵瀛︿範涓庢祴璇曪紝涓嶄繚璇佸彲鐢ㄦ€с€侀€熷害涓庡畨鍏ㄣ€?br />
+    璇峰嬁灏嗗惈涓汉璐﹀彿淇℃伅鐨勮妭鐐瑰垎浜粰浠栦汉銆?  </p>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var JSON_URL = "data/nodes.json";
+  var CACHE_KEY = "near-domestic.nodes.v1";
+  var CACHE_TTL_MS = 1000 * 60 * 60 * 6; // 6 灏忔椂缂撳瓨
+
+  function $(s) { return document.querySelector(s); }
+
+  function setStatus(text, ok) {
+    var st = $("#status");
+    st.textContent = text;
+    st.className = "badge" + (ok === undefined ? "" : (ok ? " ok" : " bad"));
+  }
+
+  function setCount(n, total) {
+    $("#count").textContent = "灞曠ず " + n + (total ? " / 鍛戒腑 " + total : "");
+  }
+
+  function logLine(cls, msg) {
+    var div = document.createElement("div");
+    if (cls) div.className = cls;
+    div.textContent = msg;
+    $("#log").appendChild(div);
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise(function (resolve, reject) {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.top = "-1000px";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        resolve();
+      } catch (e) {
+        document.body.removeChild(ta);
+        reject(e);
+      }
+    });
+  }
+
+  function el(tag, cls, text) {
+    var d = document.createElement(tag);
+    if (cls) d.className = cls;
+    if (text != null) d.textContent = text;
+    return d;
+  }
+
+  function shortHost(h) {
+    if (!h) return "";
+    return h.length > 40 ? h.slice(0, 37) + "鈥? : h;
+  }
+
+  function render(nodes) {
+    var list = $("#list");
+    list.innerHTML = "";
+
+    if (!nodes || !nodes.length) {
+      var empty = el("div", "empty");
+      empty.appendChild(el("span", "big", "馃樀"));
+      empty.appendChild(document.createTextNode("鏆傛棤鍙敤鑺傜偣銆傝绋嶅悗鍒锋柊锛屾垨妫€鏌?Actions 鏄惁鏇存柊銆?));
+      list.appendChild(empty);
+      return;
+    }
+
+    nodes.forEach(function (n, i) {
+      var card = el("article", "card");
+
+      var row1 = el("div", "row1");
+      row1.appendChild(el("div", "rank", String(i + 1)));
+      row1.appendChild(el("span", "flag", n.flag || "馃實"));
+      row1.appendChild(el("span", "name", n.name || (n.host + ":" + n.port)));
+      row1.appendChild(el("span", "src", n.source || ""));
+
+      var meta = el("div", "meta");
+      meta.appendChild(el("span", "pill proto", "鍗忚: " + n.proto));
+      meta.appendChild(el("span", "pill region", "鍦板尯: " + (n.region || "鏈煡") + (n.flag ? " " + n.flag : "")));
+      meta.appendChild(el("span", "pill", "鍦板潃: " + shortHost(n.host) + ":" + n.port));
+      meta.appendChild(el("span", "pill", "寤惰繜: " + (n.latencyMs != null ? n.latencyMs + " ms" : "鈥?)));
+      meta.appendChild(el("span", "pill", "閫熷害: " + (n.mbps != null ? n.mbps.toFixed(1) + " Mbps" : "鈥?)));
+      meta.appendChild(el("span", "pill", (n.verified ? "宸查獙璇佸彲鐢? : "TCP 鍙揪")));
+
+      if (n.insecure) meta.appendChild(el("span", "pill warn", "鈿?TLS 鏈牎楠岋紙瀹夊叏闄嶇骇锛?));
+
+      var link = el("div", "link", n.raw || ("" + n.host + ":" + n.port));
+
+      var actions = el("div", "actions");
+      var copyBtn = el("button", "copy", "馃搵 澶嶅埗姝よ妭鐐?);
+      copyBtn.addEventListener("click", function () {
+        copyText(n.raw || ("" + n.host + ":" + n.port)).then(function () {
+          copyBtn.textContent = "鉁?宸插鍒讹紝鍘荤矘璐?;
+          copyBtn.classList.add("done");
+          setTimeout(function () {
+            copyBtn.textContent = "馃搵 澶嶅埗姝よ妭鐐?;
+            copyBtn.classList.remove("done");
+          }, 2500);
+        }).catch(function () {
+          copyBtn.textContent = "鉂?澶嶅埗澶辫触";
+        });
+      });
+      actions.appendChild(copyBtn);
+
+      card.appendChild(row1);
+      card.appendChild(meta);
+      card.appendChild(link);
+      card.appendChild(actions);
+      list.appendChild(card);
+    });
+  }
+
+  function applyData(data, opts) {
+    opts = opts || {};
+    var nodes = (data && data.nodes) || [];
+    render(nodes);
+    setCount(nodes.length, nodes.length);
+
+    if (opts.status) setStatus(opts.status, opts.ok);
+    if (opts.fallbackNote) $("#fallbackNote").innerHTML = opts.fallbackNote;
+    else $("#fallbackNote").innerHTML = "";
+
+    if (opts.logLines) {
+      $("#log").innerHTML = "";
+      opts.logLines.forEach(function (l) { logLine(l.ok ? "okc" : "fail", (l.ok ? "鉁?" : "鉁?") + l.text); });
+    }
+  }
+
+  function loadCache() {
+    try {
+      var raw = localStorage.getItem(CACHE_KEY);
+      if (!raw) return null;
+      var o = JSON.parse(raw);
+      if (!o || !o.nodes || !o.nodes.length) return null;
+      if (o.ts && (Date.now() - o.ts) > CACHE_TTL_MS) return null;
+      return o;
+    } catch (e) { return null; }
+  }
+
+  function saveCache(nodes, stats) {
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), nodes: nodes, stats: stats || null }));
+    } catch (e) {}
+  }
+
+  function fetchJson(url, ms) {
+    return new Promise(function (resolve, reject) {
+      var ac = new AbortController();
+      var timer = setTimeout(function () { ac.abort(); reject(new Error("timeout")); }, ms || 12000);
+      fetch(url, { signal: ac.signal, cache: "no-store" })
+        .then(function (r) {
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          return r.json();
+        })
+        .then(function (j) { clearTimeout(timer); resolve(j); },
+              function (e) { clearTimeout(timer); reject(e || new Error("network error")); });
+    });
+  }
+
+  function loadNodesJs() {
+    // file:// 涓?fetch 鍙兘琚嫤鎴紱鏀逛负 script 鏍囩鍔犺浇 data/nodes.js锛堝悓鐩綍锛屾墜鏈烘湰鍦版墦寮€涔熷彲鐢級
+    return new Promise(function (resolve, reject) {
+      var old = document.getElementById("nodes-data-script");
+      if (old) old.parentNode.removeChild(old);
+      try { delete window.__NODES_DATA__; } catch (e) { window.__NODES_DATA__ = undefined; }
+
+      var s = document.createElement("script");
+      s.id = "nodes-data-script";
+      s.src = "data/nodes.js?ts=" + Date.now();
+      s.async = true;
+      s.onload = function () {
+        if (window.__NODES_DATA__) resolve(window.__NODES_DATA__);
+        else reject(new Error("nodes.js loaded but no data"));
+      };
+      s.onerror = function () { reject(new Error("nodes.js load failed")); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function isFileProtocol() {
+    return location.protocol === "file:";
+  }
+
+  function load(force) {
+    var btn = $("#reload");
+    btn.disabled = true;
+
+    var cached = loadCache();
+    if (cached && !force) {
+      applyData(cached, { status: "宸茬紦瀛?路 鍚庡彴鍒锋柊涓?, ok: true });
+    } else {
+      setStatus("鍔犺浇涓€?, undefined);
+    }
+
+    // 鎵嬫満鏈湴鎵撳紑锛坒ile://锛夋椂浼樺厛鐢?nodes.js锛坰cript 鏍囩涓嶅彈 fetch/CORS 闄愬埗锛?    // http(s) 涓嬩紭鍏?fetch nodes.json锛涘け璐ュ啀鍥為€€ nodes.js
+    var loader = isFileProtocol()
+      ? loadNodesJs().catch(function () { return fetchJson(JSON_URL, 15000); })
+      : fetchJson(JSON_URL, 15000).catch(function () { return loadNodesJs(); });
+
+    loader.then(function (data) {
+      btn.disabled = false;
+      if (!data || !data.ok || !data.nodes || !data.nodes.length) {
+        setStatus("鏆傛棤鍙敤鑺傜偣", false);
+        applyData([], { status: "鏆傛棤鍙敤鑺傜偣锛堣杩愯妫€娴嬭剼鏈敓鎴?data锛?, ok: false });
+        return;
+      }
+      saveCache(data.nodes, data.stats || null);
+      var msg = "宸叉洿鏂?路 " + new Date(data.updatedAt || Date.now()).toLocaleString("zh-CN");
+      if (data.stats) {
+        msg += " 路 鍊欓€?" + (data.stats.deduped || "?") + "锛屽彲鐢?" + (data.stats.usable || "?");
+      }
+      applyData(data.nodes, { status: msg, ok: true, logLines: [
+        { ok: true, text: "updatedAt: " + (data.updatedAt || "") },
+        { ok: true, text: "stats: " + JSON.stringify(data.stats || {}) }
+      ] });
+    }).catch(function (e) {
+      btn.disabled = false;
+      if (cached) {
+        setStatus("鍒锋柊澶辫触锛屾樉绀轰笂娆＄紦瀛?, false);
+        applyData(cached.nodes, { status: "鍒锋柊澶辫触锛屾樉绀轰笂娆＄紦瀛?, ok: false });
+      } else {
+        setStatus("鍔犺浇澶辫触锛? + (e && e.message ? e.message : "network") + "锛?, false);
+        applyData([], { status: "鍔犺浇澶辫触锛堣纭 data/nodes.js 瀛樺湪锛?, ok: false });
+      }
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    $("#reload").addEventListener("click", function () { load(true); });
+
+    $("#copyAll").addEventListener("click", function () {
+      var cards = document.querySelectorAll("#list .card");
+      if (!cards.length) return;
+      var links = [];
+      cards.forEach(function (c) {
+        var linkEl = c.querySelector(".link");
+        if (linkEl && linkEl.textContent) links.push(linkEl.textContent.trim());
+      });
+      if (!links.length) return;
+      copyText(links.join("\n")).then(function () {
+        var b = $("#copyAll");
+        b.textContent = "鉁?宸插鍒?" + links.length + " 鏉?;
+        b.classList.add("done");
+        setTimeout(function () {
+          b.textContent = "馃搵 涓€閿鍒跺叏閮?;
+          b.classList.remove("done");
+        }, 2500);
+      }).catch(function () {
+        $("#copyAll").textContent = "鉂?澶嶅埗澶辫触";
+      });
+    });
+
+    load(false);
+  });
+})();
+</script>
+</body>
+</html>
+<<<<<<< HEAD
+
+=======
+
+>>>>>>> 11ef504 (init vpn nodes app)

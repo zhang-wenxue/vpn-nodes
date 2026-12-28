@@ -1,0 +1,38 @@
+{
+  "ok": true,
+  "updatedAt": "2026-12-27T14:11:48.821Z",
+  "generatedBy": "check_nodes.mjs",
+  "limits": {
+    "limit": "10",
+    "tcpTimeoutMs": 2000,
+    "proxyTestTimeoutMs": 8000,
+    "slowestAllowedMs": 2500
+  },
+  "stats": {
+    "sources": 14,
+    "okSources": 10,
+    "links": 7594,
+    "parsed": 7522,
+    "deduped": 4757,
+    "tcpReachable": 12,
+    "usable": 1,
+    "out": 1
+  },
+  "nodes": [
+    {
+      "proto": "vless",
+      "host": "112.121.184.194",
+      "port": "10002",
+      "name": "香港+湾仔区Simcentric+Solutions有限公司",
+      "region": "HK",
+      "flag": "🇭🇰",
+      "source": "Pawdroid/Free-servers",
+      "insecure": false,
+      "verified": true,
+      "latencyMs": 1551,
+      "mbps": 0.32,
+      "testedAt": "2026-12-27T14:11:48.820Z",
+      "raw": "vless://3f66a75b-bea0-4ff7-9f3e-292186dea758@112.121.184.194:10002?encryption=none&security=reality&sni=cloudflare.com&fp=firefox&pbk=Ar36unLg6MCbFSnbEoGRdgK9kgIH4p4GE5KYxRpg7DE&sid=9c131dce&type=tcp&headerType=none#%E9%A6%99%E6%B8%AF+%E6%B9%BE%E4%BB%94%E5%8C%BASimcentric+Solutions%E6%9C%89%E9%99%90%E5%85%AC%E5%8F%B8"
+    }
+  ]
+}
