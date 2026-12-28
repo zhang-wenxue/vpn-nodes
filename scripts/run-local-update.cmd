@@ -1,2 +1,2 @@
 @echo off
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0local-update.ps1"
+wscript.exe //B //Nologo "%~dp0run-local-update.vbs"

@@ -9,3 +9,6 @@ _tmp_*
 .DS_Store
 Thumbs.db
 logs/
+cache/
+remote-tmp/
+remote-shards/

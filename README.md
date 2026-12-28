@@ -37,31 +37,15 @@ $env:SKIP_SING_BOX="1"
 node scripts/check_nodes.mjs --limit 20
 ```
 
-## 部署到 GitHub + Actions + Pages（手机自动看最新数据）
+## 自动更新（本机开机 + GitHub 备用）
 
-这样 GitHub Actions 会每 30 分钟自动实测并更新仓库里的 `data/`，手机打开 Pages 网页即可看到最新结果（不需要再手动跑 cmd）。
+- **本机开机：** Windows 计划任务每 2 小时以**隐藏窗口**运行本地检测，只有本机实测稳定的节点才会更新正式订阅 `data/sub-base64.txt`。
+- **本机关机：** GitHub Actions `update-remote-candidates` 检测到心跳超过 3 小时后启动 8 个分片并行预筛，只更新候选队列 `data/remote-candidates.json`，不覆盖正式订阅。
+- 已验证据和置顶节点（`data/pinned.txt`）直接进入最终测试，不参与候选筛选/轮选。
+- 源贡献统计：`data/source-stats.json`；本机缓存：`cache/`（不提交）。
+- 配置细节见 `docs/local-cron.md`。
 
-### 1. 准备仓库（只推 vpn-nodes-app 这个目录）
-
-在 `vpn-nodes-app` 目录里初始化仓库并推送到 GitHub（示例）：
-
-```powershell
-cd "D:\dsh web\vpn-nodes-app"
-git init
-git add .
-git commit -m "init vpn nodes app"
-git branch -M main
-git remote add origin https://github.com/<你的用户名>/<你的仓库名>.git
-git push -u origin main
-```
-
-### 2. 启用 Actions
-
-- 打开 GitHub 仓库 → **Actions** → 允许 workflows 运行。
-- 打开 `update-nodes` workflow，点 **Run workflow** 手动跑一次（首次验证）。
-- workflow 文件在：`.github/workflows/update-nodes.yml`（每 30 分钟自动跑，也可手动触发）。
-
-### 3. 启用 Pages
+### 启用 Pages（可选）
 
 - 仓库 → **Settings** → **Pages**
 - **Source** 选 `Deploy from a branch`
@@ -96,8 +80,13 @@ git push -u origin main
 ## 文件说明
 
 - `index.html`：前端页面（离线可开，支持一键复制全部）
-- `scripts/check_nodes.mjs`：抓取/清洗/测通/测速/排序脚本
+- `scripts/check_nodes.mjs`：抓取/清洗/批量测通/稳定性复测/测速/排序脚本
+- `scripts/local-update.ps1` / `run-local-update.vbs`：本机每 2 小时隐藏窗口更新
+- `scripts/merge_remote_candidates.mjs`：合并 GitHub 分片候选队列
 - `data/nodes.json`：机器可读结果
 - `data/nodes.js`：给本地 `file://` 页面读取的结果
 - `data/sub.txt`：纯节点链接（换行分隔）
-- `.github/workflows/update-nodes.yml`：GitHub Actions 定时刷新
+- `data/pinned.txt`：置顶节点（历史可用、防止源删除）
+- `data/source-stats.json`：源贡献统计
+- `data/heartbeat.json`：本机在线心跳
+- `.github/workflows/update-remote-candidates.yml`：本机关机时的 GitHub 分片预筛

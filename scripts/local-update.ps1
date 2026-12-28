@@ -23,18 +23,30 @@ function Invoke-GitRetry([string[]]$gitArgs, [int]$attempts = 4) {
 
 try {
   $env:INPUT_DIR = "data"
-  $env:MAX_CANDIDATES = "800"
-  $env:TRUSTED_SHARE = "0.35"
-  $env:UDP_SHARE = "0.1"
-  $env:TCP_CONCURRENCY = "64"
-  $env:TCP_TIMEOUT_MS = "2000"
-  $env:PROXY_TEST_CONCURRENCY = "8"
-  $env:PROXY_TEST_TIMEOUT_MS = "6000"
+  $env:MAX_CANDIDATES = "4000"
+  $env:MAX_LINKS_PER_SOURCE = "5000"
+  $env:TCP_CONCURRENCY = "128"
+  $env:TCP_TIMEOUT_MS = "1500"
+  $env:PROXY_TEST_CONCURRENCY = "48"
+  $env:PROXY_TEST_TIMEOUT_MS = "5000"
+  $env:SLOWEST_ALLOWED_MS = "6000"
+  $env:STABILITY_PASSES = "3"
+  $env:STABILITY_MIN_PASSES = "2"
+  $env:TIME_BUDGET_SECONDS = "600"
+  $env:RECHECK_HOURS = "12"
+  $env:BATCH_SIZE = "400"
   $env:SPEED_BYTES = "262144"
-  $env:SLOWEST_ALLOWED_MS = "4500"
   $env:ENABLE_SPEED = "1"
 
   Log "start local node check"
+  # Best effort pull so local run can consume remote candidate queue.
+  if (-not (Invoke-GitRetry -gitArgs @("pull", "--rebase", "--autostash", "origin", "main") -attempts 2)) {
+    if ((Test-Path ".git/rebase-merge") -or (Test-Path ".git/rebase-apply")) {
+      & git rebase --abort
+    }
+    Log "initial pull failed; continue with local state"
+  }
+
   $output = & node "scripts/check_nodes.mjs" --limit 20 2>&1
   $code = $LASTEXITCODE
   foreach ($line in $output) {
@@ -45,7 +57,7 @@ try {
   }
   Log "node check finished"
 
-  & git add -- data/nodes.json data/nodes.js data/sub.txt data/sub-base64.txt data/pinned.txt
+  & git add -- data/nodes.json data/nodes.js data/sub.txt data/sub-base64.txt data/pinned.txt data/source-stats.json data/heartbeat.json
   if ($LASTEXITCODE -ne 0) { throw "git add failed" }
   & git diff --cached --quiet
   if ($LASTEXITCODE -eq 0) {

@@ -1,51 +1,69 @@
-# 本地定时检测并更新订阅
+# 本地定时检测 + GitHub 备用预筛
 
-GitHub Actions 的服务器在海外，测出的“可用节点”在国内网络下可能完全连不上（线路被墙、SS 被阻断等），所以日常更新改为在本机检测并推送。
+GitHub Actions 的服务器在海外，测出的“可用节点”在国内网络下可能完全连不上，所以**正式订阅只由本机验证结果更新**。本机关机期间，GitHub Actions 只负责抓源、分片预筛并维护候选队列，不覆盖订阅。
 
 ## 工作方式
 
-- `scripts/local-update.ps1` 在本机运行 `scripts/check_nodes.mjs`
-- 只使用本机网络实测通过的节点写入 `data/` 并 `git push` 到 GitHub
+### 本机开机时（每 2 小时，无终端窗口）
+
+- Windows 计划任务 `vpn-nodes-local-update` 调用 `scripts/run-local-update.vbs`，由 `wscript.exe` 以隐藏窗口启动 `scripts/local-update.ps1`
+- 本机运行 `scripts/check_nodes.mjs`：
+  1. 抓取 90+ 个免费节点源（超大源单源最多均匀采样 5000 条）
+  2. 合并 `data/remote-candidates.json`（GitHub 预筛候选，可选）
+  3. **已验证据 + `data/pinned.txt` 置顶节点直接进入最终测试**：不参加筛选、不参加轮选、不做 TCP 淘汰
+  4. 其余候选按“未测/最久未测优先”跨轮次轮选（默认每轮最多 4000 条，历史记录在 `cache/scan-state.json`），逐步覆盖全量候选
+  5. sing-box 单进程 + Clash API 批量代理测试，稳定性复测 3 轮至少通过 2 轮
+  6. 测速后输出 Top 20 到 `data/nodes.json` / `nodes.js` / `sub.txt` / `sub-base64.txt`
+  7. 更新 `data/source-stats.json`（源贡献统计）和 `data/heartbeat.json`（本机在线心跳），然后 git commit/push
+- 运行日志：`logs/local-update-YYYYMMDD.log`
 - 手机订阅地址不变：
   `https://gh-proxy.com/https://raw.githubusercontent.com/zhang-wenxue/vpn-nodes/main/data/sub-base64.txt`
-- `data/pinned.txt` 保存置顶节点（如被源站删除的旧可用节点），每次都会重新检测，失败自动剔除
-- 运行日志在 `logs/local-update-YYYYMMDD.log`
 
-## 注册 Windows 计划任务（每 30 分钟）
+### 本机关机时（GitHub 备用）
 
-以当前用户打开 PowerShell 或 CMD，执行：
+- workflow：`.github/workflows/update-remote-candidates.yml`
+- 每 2 小时检查 `data/heartbeat.json`：如果本机最近 3 小时内更新过，跳过；超过 3 小时认为本机关机
+- 关机时启动 8 个 matrix 分片并行抓源/去重/TCP+代理预筛
+- 合并后只写入 `data/remote-candidates.json` 和 `data/remote-stats.json`，**不会覆盖正式订阅**
+- 本机下次开机后会读取候选队列并优先测试
+- GitHub 自带 `schedule` 可能延迟或漏触发；可在 GitHub Actions 页面手动点 **Run workflow**，或按之前的方式用免费外部定时器调用 `workflow_dispatch`
+
+## 计划任务注册（隐藏窗口，每 2 小时）
+
+在本机 PowerShell 执行：
 
 ```powershell
-schtasks /Create /TN "vpn-nodes-local-update" /SC MINUTE /MO 30 /TR "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"D:\dsh web\vpn-nodes-app\scripts\local-update.ps1\"" /F
+$root = "D:\dsh web\vpn-nodes-app"
+$action = New-ScheduledTaskAction -Execute "wscript.exe" -Argument ('//B //Nologo "{0}"' -f (Join-Path $root "scripts\run-local-update.vbs"))
+$t1 = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+$t2 = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Hours 2)
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Hidden
+Register-ScheduledTask -TaskName "vpn-nodes-local-update" -Action $action -Triggers $t1,$t2 -Settings $settings -Force
 ```
 
-手动立即测试一次：
+手动立即测试一次（仍是无窗口运行）：
 
 ```powershell
 Start-ScheduledTask -TaskName "vpn-nodes-local-update"
 ```
 
-或双击/运行：
-
-```text
-D:\dsh web\vpn-nodes-app\scripts\run-local-update.cmd
-```
-
-查看任务状态：
+查看最近运行结果：
 
 ```powershell
 Get-ScheduledTask -TaskName "vpn-nodes-local-update" | Get-ScheduledTaskInfo
+Get-Content (Get-ChildItem "D:\dsh web\vpn-nodes-app\logs\local-update-*.log" | Sort-Object LastWriteTime -Descending | Select-Object -First 1) -Tail 30
 ```
 
 删除任务：
 
 ```powershell
-schtasks /Delete /TN "vpn-nodes-local-update" /F
+Unregister-ScheduledTask -TaskName "vpn-nodes-local-update" -Confirm:$false
 ```
 
 ## 说明
 
-- 本机需要保持开机、联网，并已配置可免密 `git push` 的 GitHub 凭据（当前仓库已配置）。
-- 单次运行约 3–4 分钟，30 分钟间隔足够。
-- GitHub Actions 自动更新已移除，避免海外检测结果覆盖本机验证的节点。
-- 电脑关机期间订阅保持上一次可用结果，开机后下一轮自动更新。
+- 本机需要配置可免密 `git push` 的 GitHub 凭据（当前仓库已配置）。
+- 默认每 2 小时运行一次，单轮有 600 秒时间预算，到点后剩余候选留到下一轮。
+- 电脑关机期间订阅保持上一次本机验证结果；开机后任务会补跑并更新。
+- 已验证据保存在 `cache/verified.json`（本机缓存，不上传），扫描进度在 `cache/scan-state.json`。
+- 请不要把 `cache/` 删除；删了只会导致已测记录和已验证据重新积累。
