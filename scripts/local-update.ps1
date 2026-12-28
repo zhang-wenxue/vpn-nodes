@@ -11,6 +11,16 @@ function Log([string]$msg) {
   Write-Host $line
 }
 
+function Invoke-GitRetry([string[]]$gitArgs, [int]$attempts = 4) {
+  for ($i = 1; $i -le $attempts; $i++) {
+    & git @gitArgs
+    if ($LASTEXITCODE -eq 0) { return $true }
+    Log ("git {0} failed (attempt {1}/{2})" -f ($gitArgs -join " "), $i, $attempts)
+    if ($i -lt $attempts) { Start-Sleep -Seconds (5 * $i) }
+  }
+  return $false
+}
+
 try {
   $env:INPUT_DIR = "data"
   $env:MAX_CANDIDATES = "800"
@@ -46,13 +56,19 @@ try {
   & git commit -m ("chore: update node data (local {0})" -f (Get-Date -Format "yyyy-MM-dd HH:mm"))
   if ($LASTEXITCODE -ne 0) { throw "git commit failed" }
 
-  & git pull --rebase origin main
-  if ($LASTEXITCODE -ne 0) {
-    & git rebase --abort 2>$null
-    throw "git pull --rebase failed"
+  # 先直接 push；只有被远端拒绝（非 fast-forward）时才拉取变基
+  if (-not (Invoke-GitRetry @("push", "origin", "main") 2)) {
+    Log "push failed (network or remote ahead); trying pull --rebase"
+    if (-not (Invoke-GitRetry @("pull", "--rebase", "origin", "main") 3)) {
+      if ((Test-Path ".git/rebase-merge") -or (Test-Path ".git/rebase-apply")) {
+        & git rebase --abort
+      }
+      throw "git pull --rebase failed; local commit kept for next run"
+    }
+    if (-not (Invoke-GitRetry @("push", "origin", "main") 4)) {
+      throw "git push failed; local commit kept for next run"
+    }
   }
-  & git push origin main
-  if ($LASTEXITCODE -ne 0) { throw "git push failed" }
   Log "pushed update"
 } catch {
   Log ("ERROR: " + $_.Exception.Message)
