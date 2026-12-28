@@ -1,6 +1,6 @@
 {
   "ok": true,
-  "updatedAt": "2026-12-28T13:23:58.835Z",
+  "updatedAt": "2026-12-28T13:54:51.051Z",
   "generatedBy": "check_nodes.mjs",
   "limits": {
     "limit": 20,
@@ -10,13 +10,13 @@
   },
   "stats": {
     "sources": 80,
-    "okSources": 72,
-    "links": 179750,
-    "parsed": 173469,
-    "deduped": 86149,
-    "tcpReachable": 188,
-    "usable": 3,
-    "out": 3
+    "okSources": 74,
+    "links": 205293,
+    "parsed": 188960,
+    "deduped": 87878,
+    "tcpReachable": 184,
+    "usable": 5,
+    "out": 5
   },
   "nodes": [
     {
@@ -30,42 +30,74 @@
       "pinned": true,
       "insecure": false,
       "verified": true,
-      "latencyMs": 1573,
-      "mbps": 0.64,
-      "testedAt": "2026-12-28T13:23:58.831Z",
+      "latencyMs": 1240,
+      "mbps": 0.55,
+      "testedAt": "2026-12-28T13:54:51.047Z",
       "raw": "vless://376a3c7f-f765-403d-ab16-b8ff7fed1f1a@aisplay.ais.co.th:80?path=%2Fyay&security=none&encryption=none&host=d37bawnvqx75hf.cloudfront.net&type=ws#TH"
     },
     {
       "proto": "vless",
       "host": "129.150.32.12",
       "port": "8443",
-      "name": "SG-VLESS-02",
+      "name": "SG-VLESS-04",
       "region": "SG",
       "flag": "🇸🇬",
       "source": "share-daily/node",
       "pinned": true,
       "insecure": false,
       "verified": true,
-      "latencyMs": 702,
-      "mbps": 0.26,
-      "testedAt": "2026-12-28T13:23:58.835Z",
-      "raw": "vless://9aabc7ec-8e03-4474-adaa-138c85ea9009@129.150.32.12:8443?encryption=none&security=none&type=ws&path=%2F#SG-VLESS-02"
+      "latencyMs": 1735,
+      "mbps": 0.33,
+      "testedAt": "2026-12-28T13:54:51.051Z",
+      "raw": "vless://9aabc7ec-8e03-4474-adaa-138c85ea9009@129.150.32.12:8443?encryption=none&security=none&type=ws&path=%2F#SG-VLESS-04"
     },
     {
       "proto": "vmess",
       "host": "120.48.133.162",
       "port": "10086",
-      "name": "CN-VMESS-1039ms-1137",
-      "region": "",
-      "flag": "🌍",
-      "source": "Leechuihui/FreeHarbor",
+      "name": "CN 🇨🇳 | @Raydikalx",
+      "region": "CN",
+      "flag": "🇨🇳",
+      "source": "0xRadikal/verified",
       "pinned": true,
       "insecure": false,
       "verified": true,
-      "latencyMs": 933,
+      "latencyMs": 482,
+      "mbps": 0.09,
+      "testedAt": "2026-12-28T13:54:51.051Z",
+      "raw": "vmess://eyJhZGQiOiIxMjAuNDguMTMzLjE2MiIsImFpZCI6IjAiLCJhbHBuIjoiIiwiZnAiOiIiLCJob3N0IjoiIiwiaWQiOiI2ZmYwOGFlZS03MDgzLTRiYTEtYTQ1NC00NTU1Y2RlOGRjMTgiLCJpbnNlY3VyZSI6IjAiLCJuZXQiOiJ3cyIsInBhdGgiOiIiLCJwY3MiOiIiLCJwb3J0IjoiMTAwODYiLCJwcyI6IkNOIPCfh6jwn4ezIHwgQFJheWRpa2FseCB8IDE5RjY3MSIsInNjeSI6ImF1dG8iLCJzbmkiOiIiLCJ0bHMiOiIiLCJ0eXBlIjoiLS0tIiwidiI6IjIiLCJ2Y24iOiIifQ=="
+    },
+    {
+      "proto": "vless",
+      "host": "176.12.79.55",
+      "port": "443",
+      "name": "JP日本(mibei77.com 米贝节点分享)",
+      "region": "JP",
+      "flag": "🇯🇵",
+      "source": "Barabama/FreeNodes merged",
+      "pinned": true,
+      "insecure": false,
+      "verified": true,
+      "latencyMs": 1028,
       "mbps": 0.07,
-      "testedAt": "2026-12-28T13:23:58.835Z",
-      "raw": "vmess://eyJhZGQiOiAiMTIwLjQ4LjEzMy4xNjIiLCAiYWlkIjogIjAiLCAiYWxwbiI6ICIiLCAiZnAiOiAiIiwgImhvc3QiOiAiIiwgImlkIjogImMyNzM5MDA3LTBiNDUtNDc5OS04YzhmLTYzMjY1OTY1ZDkyNiIsICJuZXQiOiAid3MiLCAicGF0aCI6ICIiLCAicG9ydCI6ICIxMDA4NiIsICJwcyI6ICI0S2lhbi1lNTAyYzkzYWJmIiwgInNjeSI6ICJhdXRvIiwgInNuaSI6ICIiLCAidGxzIjogIiIsICJ0eXBlIjogIm5vbmUiLCAidiI6ICIyIn0=#CN-VMESS-1039ms-1137"
+      "testedAt": "2026-12-28T13:54:51.051Z",
+      "raw": "vless://991a2857-4944-42d7-b5da-cd62e102efee@176.12.79.55:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=kz2.s812331.shop&fp=firefox&pbk=cCE65Z0VkOJlarZKjp-CnBB7p9G0KOGxV9u6dFex8As&sid=a42edba9fd083572&type=tcp&headerType=none#JP%E6%97%A5%E6%9C%AC%28mibei77.com%20%E7%B1%B3%E8%B4%9D%E8%8A%82%E7%82%B9%E5%88%86%E4%BA%AB%29"
+    },
+    {
+      "proto": "trojan",
+      "host": "sclass-00.catcat321.com",
+      "port": "20103",
+      "name": "🇭🇰HK香港丨yoyapai.com",
+      "region": "HK",
+      "flag": "🇭🇰",
+      "source": "Barabama/FreeNodes merged",
+      "pinned": true,
+      "insecure": false,
+      "verified": true,
+      "latencyMs": 1163,
+      "mbps": null,
+      "testedAt": "2026-12-28T13:54:51.051Z",
+      "raw": "trojan://d9064589-74af-432a-9390-5d8a9da281bf@sclass-00.catcat321.com:20103?security=tls&sni=hk.catxstar.com&insecure=0&allowInsecure=0&type=tcp&headerType=none#%F0%9F%87%AD%F0%9F%87%B0HK%E9%A6%99%E6%B8%AF%E4%B8%A8yoyapai.com"
     }
   ]
 }
