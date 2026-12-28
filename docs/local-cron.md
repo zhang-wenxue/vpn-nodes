@@ -38,7 +38,7 @@ $action = New-ScheduledTaskAction -Execute "wscript.exe" -Argument ('//B //Nolog
 $t1 = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
 $t2 = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Hours 2)
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Hidden
-Register-ScheduledTask -TaskName "vpn-nodes-local-update" -Action $action -Triggers $t1,$t2 -Settings $settings -Force
+Register-ScheduledTask -TaskName "vpn-nodes-local-update" -Action $action -Trigger $t1,$t2 -Settings $settings -Force
 ```
 
 手动立即测试一次（仍是无窗口运行）：
