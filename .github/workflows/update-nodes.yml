@@ -2,6 +2,11 @@ name: update-nodes
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/**"
+      - ".github/workflows/update-nodes.yml"
   schedule:
     # 每 30 分钟（实际可能有排队延迟）
     - cron: "*/30 * * * *"
@@ -16,7 +21,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -55,11 +60,13 @@ jobs:
       - name: Run node checker
         env:
           INPUT_DIR: data
-          MAX_CANDIDATES: "200"
+          MAX_CANDIDATES: "1000"
+          TRUSTED_SHARE: "0.35"
+          UDP_SHARE: "0.1"
           TCP_CONCURRENCY: "64"
           TCP_TIMEOUT_MS: "2000"
-          PROXY_TEST_CONCURRENCY: "4"
-          PROXY_TEST_TIMEOUT_MS: "8000"
+          PROXY_TEST_CONCURRENCY: "8"
+          PROXY_TEST_TIMEOUT_MS: "6000"
           SPEED_BYTES: "262144"
           SLOWEST_ALLOWED_MS: "4500"
           ENABLE_SPEED: "1"

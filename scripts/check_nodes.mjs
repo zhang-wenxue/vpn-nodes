@@ -14,12 +14,14 @@
  *
  * 环境变量（可选）：
  *   INPUT_DIR              输出目录（默认 ./data）
- *   MAX_CANDIDATES         最大候选数（默认 120）
+ *   MAX_CANDIDATES         最大候选数（默认 800）
+ *   TRUSTED_SHARE          精选源候选占比（默认 0.35）
+ *   UDP_SHARE              UDP 协议候选占比上限（默认 0.1）
  *   TCP_CONCURRENCY        TCP 探测并发（默认 64）
  *   TCP_TIMEOUT_MS         TCP 超时（默认 2000）
- *   PROXY_TEST_CONCURRENCY 代理测试并发（默认 8）
- *   PROXY_TEST_TIMEOUT_MS  代理测试超时（默认 8000）
- *   SLOWEST_ALLOWED_MS     超过此延迟视为不可用（默认 2500）
+ *   PROXY_TEST_CONCURRENCY 代理测试并发（默认 16）
+ *   PROXY_TEST_TIMEOUT_MS  代理测试超时（默认 5000）
+ *   SLOWEST_ALLOWED_MS     超过此延迟视为不可用（默认 4500）
  *   SKIP_SING_BOX=1        跳过代理测试，只做 TCP 探测
  *   SPEED_BYTES            测速字节数（默认 512KB，仅在 --speed 时生效）
  *   SPEED_CONCURRENCY      测速并发（默认 4）
@@ -33,6 +35,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
+import { clashYamlToLinks } from "./clash_yaml.mjs";
 
 const ROOT = process.cwd();
 const DATA_DIR = process.env.INPUT_DIR || path.join(ROOT, "data");
@@ -42,26 +45,48 @@ const NO_SPEED = process.argv.includes("--no-speed");
 const ENABLE_SPEED = process.env.ENABLE_SPEED === "1" || !NO_SPEED;
 const SKIP_SING_BOX = process.env.SKIP_SING_BOX === "1";
 
-const MAX_CANDIDATES = Number(process.env.MAX_CANDIDATES || 120);
+const MAX_CANDIDATES = Number(process.env.MAX_CANDIDATES || 800);
+const TRUSTED_SHARE = Number(process.env.TRUSTED_SHARE || 0.35);
+const UDP_SHARE = Number(process.env.UDP_SHARE || 0.1);
+const FETCH_CONCURRENCY = Number(process.env.FETCH_CONCURRENCY || 6);
 const TCP_CONCURRENCY = Number(process.env.TCP_CONCURRENCY || 64);
 const TCP_TIMEOUT_MS = Number(process.env.TCP_TIMEOUT_MS || 2000);
-const PROXY_TEST_CONCURRENCY = Number(process.env.PROXY_TEST_CONCURRENCY || 8);
-const PROXY_TEST_TIMEOUT_MS = Number(process.env.PROXY_TEST_TIMEOUT_MS || 8000);
-const SLOWEST_ALLOWED_MS = Number(process.env.SLOWEST_ALLOWED_MS || 2500);
+const PROXY_TEST_CONCURRENCY = Number(process.env.PROXY_TEST_CONCURRENCY || 16);
+const PROXY_TEST_TIMEOUT_MS = Number(process.env.PROXY_TEST_TIMEOUT_MS || 5000);
+const SLOWEST_ALLOWED_MS = Number(process.env.SLOWEST_ALLOWED_MS || 4500);
 const SPEED_CONCURRENCY = Number(process.env.SPEED_CONCURRENCY || 4);
 const SPEED_BYTES = Number(process.env.SPEED_BYTES || 512 * 1024);
 const SPEED_TARGETS = Number(process.env.SPEED_TARGETS || 10);
 
-const MIRRORS = [
-  "",
-  "https://ghproxy.net/",
+// 大陆可用的 GitHub 镜像（2026-12 实测；按优先级尝试）
+const PREFIX_MIRRORS = [
   "https://gh-proxy.com/",
-  "https://mirror.ghproxy.com/",
-  "https://raw.kkgithub.com/"
+  "https://ghproxy.net/"
 ];
+// raw.githubusercontent.com 专用：转 jsDelivr CDN（监控分支有缓存，放后面兜底）
+const JSDELIVR_HOSTS = ["testingcf.jsdelivr.net", "gcore.jsdelivr.net", "cdn.jsdelivr.net"];
 
 const SOURCES = [
-  // GitHub
+  // ★ 精选/已验证源（优先进入候选池）
+  { name: "Barabama/FreeNodes merged", url: "https://raw.githubusercontent.com/Barabama/FreeNodes/main/nodes/merged.txt", trusted: true },
+  { name: "0xRadikal/verified", url: "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/verified/configs.txt", trusted: true },
+  { name: "0xRadikal/fast", url: "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/fast/configs.txt", trusted: true },
+  { name: "0xRadikal/top100", url: "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/top100.txt", trusted: true },
+  { name: "snakem982/proxypool", url: "https://raw.githubusercontent.com/snakem982/proxypool/main/source/v2ray-2.txt", trusted: true },
+  { name: "morpheusadam/verified", url: "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/verified.txt", trusted: true },
+  { name: "morpheusadam/top", url: "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/top.txt", trusted: true },
+  { name: "LeilaoMi/verified-singbox", url: "https://raw.githubusercontent.com/LeilaoMi/AutoMergePublicNodes-Optimized/main/output/global.txt", trusted: true },
+  { name: "Leechuihui/FreeHarbor", url: "https://raw.githubusercontent.com/Leechuihui/FreeHarbor/main/sub/verified.txt", trusted: true },
+  { name: "such757/freeip", url: "https://raw.githubusercontent.com/such757/freeip/main/output/v2ray.txt", trusted: true },
+
+  // GitHub（大陆/中文社区日更源）
+  { name: "wzmwayne/proxy-node aio-all", url: "https://raw.githubusercontent.com/wzmwayne/proxy-node/main/output/aio-all/clash.yaml", format: "clash", trusted: true },
+  { name: "share-daily/node", url: "https://raw.githubusercontent.com/share-daily/node/main/clash.yaml", format: "clash", trusted: true },
+  { name: "lanzm/MetaFetch", url: "https://raw.githubusercontent.com/lanzm/MetaFetch/master/list.txt" },
+  { name: "freenodess/freenodess", url: "https://raw.githubusercontent.com/freenodess/freenodess/main/nodes/v2ray-base64.txt" },
+  { name: "chenzhihan/node-sub-zixf", url: "https://raw.githubusercontent.com/chenzhihan1751-cyber/node-sub-zixf/main/sub/v2ray.txt" },
+  { name: "nodesradar/v2ray", url: "https://radarhub.top/v2ray.txt" },
+  { name: "youfoundamin/V2rayCollector", url: "https://raw.githubusercontent.com/youfoundamin/V2rayCollector/main/mixed_iran.txt" },
   { name: "awesome-vpn", url: "https://raw.githubusercontent.com/awesome-vpn/awesome-vpn/master/all" },
   { name: "Pawdroid/Free-servers", url: "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub" },
   { name: "aiboboxx/v2rayfree", url: "https://raw.githubusercontent.com/aiboboxx/v2rayfree/main/v2" },
@@ -113,11 +138,30 @@ const SOURCES = [
   { name: "gfpcom/ssr", url: "https://raw.githubusercontent.com/wiki/gfpcom/free-proxy-list/lists/ssr.txt" },
   { name: "gfpcom/hy2", url: "https://raw.githubusercontent.com/wiki/gfpcom/free-proxy-list/lists/hy2.txt" },
 
+  // 新增活跃源（2026-12 验证可用）
+  { name: "barry-far/vless", url: "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Splitted-By-Protocol/vless.txt" },
+  { name: "ALIILAPRO/v2rayNG-Config", url: "https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/sub.txt" },
+  { name: "mahdibland/Eternity", url: "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/Eternity.txt" },
+  { name: "mahdibland/EternityAir", url: "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/EternityAir.txt" },
+  { name: "mahdibland/sub_merge", url: "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/sub_merge.txt" },
+  { name: "MhdiTaheri/V2rayCollector", url: "https://raw.githubusercontent.com/MhdiTaheri/V2rayCollector/main/sub/mix" },
+  { name: "Leon406/SubCrawler/v2", url: "https://raw.githubusercontent.com/Leon406/SubCrawler/master/sub/share/v2" },
+  { name: "Leon406/SubCrawler/ss", url: "https://raw.githubusercontent.com/Leon406/SubCrawler/master/sub/share/ss" },
+  { name: "sakha1370/OpenRay", url: "https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/all_valid_proxies.txt" },
+  { name: "Alirewa/V2ray-Configs", url: "https://raw.githubusercontent.com/Alirewa/V2ray-Configs/main/config.txt" },
+  { name: "SoliSpirit/SolVPN", url: "https://raw.githubusercontent.com/SoliSpirit/SolVPN/main/all_configs.txt" },
+  { name: "igareck/BLACK_SS", url: "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_SS+All_RUS.txt", trusted: true },
+  { name: "igareck/WHITE", url: "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/WHITE-CIDR-RU-all.txt" },
+  { name: "wuqb2i4f/xray-config-toolkit", url: "https://raw.githubusercontent.com/wuqb2i4f/xray-config-toolkit/main/output/base64/mix-uri" },
+  { name: "acymz/AutoVPN", url: "https://raw.githubusercontent.com/acymz/AutoVPN/main/data/V2.txt" },
+  { name: "miladtahanian/V2RayCFGDumper", url: "https://raw.githubusercontent.com/miladtahanian/V2RayCFGDumper/main/sub.txt" },
+  { name: "CidVpn/cid-vpn-config", url: "https://raw.githubusercontent.com/CidVpn/cid-vpn-config/main/general.txt" },
+
   // NodeToolbox（页面每天更新，订阅链接按日期变化；这里保留首页入口供手动补充）
   // VLESS.app（页面聚合订阅，暂无固定 raw 订阅 URL；保留手动导入）
 ];
 
-const PROTOCOLS = ["vmess", "vless", "trojan", "ss", "ssr", "hysteria2", "hy2", "tuic", "wireguard"];
+const PROTOCOLS = ["vmess", "vless", "trojan", "ss", "ssr", "hysteria2", "hy2", "tuic", "wireguard", "anytls"];
 
 const REGION_PRIORITY = {
   CN: 0, MO: 1, HK: 2, TW: 3,
@@ -263,10 +307,20 @@ async function fetchWithTimeout(url, ms) {
   }
 }
 
+function buildMirrorUrls(rawUrl) {
+  const urls = [];
+  for (const prefix of PREFIX_MIRRORS) urls.push(prefix + rawUrl.replace(/^https?:\/\//, ""));
+  const m = rawUrl.match(/^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/(?!wiki\/)([^/]+)\/(.+)$/);
+  if (m) {
+    for (const host of JSDELIVR_HOSTS) urls.push(`https://${host}/gh/${m[1]}/${m[2]}@${m[3]}/${m[4]}`);
+  }
+  urls.push(rawUrl);
+  return urls;
+}
+
 async function fetchSource(src) {
   let lastErr = "unknown";
-  for (const prefix of MIRRORS) {
-    const url = prefix ? prefix + src.url.replace(/^https?:\/\//, "") : src.url;
+  for (const url of buildMirrorUrls(src.url)) {
     try {
       const text = await fetchWithTimeout(url, 12000);
       return { ok: true, text, url };
@@ -281,7 +335,7 @@ function extractLinks(text) {
   const out = [];
   const seen = new Set();
   const push = (s) => {
-    const re = /((?:vmess|vless|trojan|ssr|ss|hysteria2|hy2|tuic|wireguard):\/\/[^\s"'<>`)\]\}]+)/g;
+    const re = /((?:vmess|vless|trojan|ssr|ss|hysteria2|hy2|tuic|wireguard|anytls):\/\/[^\s"'<>`)\]\}]+)/g;
     let m;
     while ((m = re.exec(s)) !== null) {
       const link = m[1].replace(/[;,。，]+$/, "").trim();
@@ -471,9 +525,12 @@ function tcpProbe(host, port, timeoutMs) {
     try { net = require("net"); } catch { resolve(false); return; }
     const socket = net.createConnection({ host, port: Number(port), timeout: timeoutMs });
     let done = false;
+    // 额外总超时，防止 DNS 解析卡住不走 socket timeout
+    const timer = setTimeout(() => finish(false), timeoutMs);
     const finish = (ok) => {
       if (done) return;
       done = true;
+      clearTimeout(timer);
       try { socket.destroy(); } catch {}
       resolve(ok);
     };
@@ -571,13 +628,15 @@ function buildOutbound(cfg) {
     const out = {
       ...common,
       uuid: cfg.user,
-      alterId: 0,
+      alter_id: 0,
       security: "auto"
     };
     if (cfg.type === "ws") {
       out.transport = { type: "ws", path: cfg.path || "/", headers: { Host: cfg.hostHeader || cfg.sni || cfg.host } };
     } else if (cfg.type === "grpc") {
       out.transport = { type: "grpc", service_name: cfg.serviceName || "" };
+    } else if (cfg.type === "httpupgrade") {
+      out.transport = { type: "httpupgrade", host: cfg.hostHeader || cfg.sni || cfg.host, path: cfg.path || "/" };
     }
     if (cfg.security === "tls") {
       out.tls = { enabled: true, server_name: cfg.sni || cfg.host, insecure: !!cfg.insecure };
@@ -606,8 +665,10 @@ function buildOutbound(cfg) {
       out.transport = { type: "ws", path: cfg.path || "/", headers: { Host: cfg.hostHeader || cfg.sni || cfg.host } };
     } else if (cfg.type === "grpc") {
       out.transport = { type: "grpc", service_name: cfg.serviceName || "" };
+    } else if (cfg.type === "httpupgrade") {
+      out.transport = { type: "httpupgrade", host: cfg.hostHeader || cfg.sni || cfg.host, path: cfg.path || "/" };
     }
-    // tcp/httpupgrade etc: omit transport for plain tcp
+    // tcp etc: omit transport for plain tcp
     return out;
   }
 
@@ -620,12 +681,14 @@ function buildOutbound(cfg) {
       out.transport = { type: "ws", path: cfg.path || "/", headers: { Host: cfg.hostHeader || cfg.sni || cfg.host } };
     } else if (cfg.type === "grpc") {
       out.transport = { type: "grpc", service_name: cfg.serviceName || "" };
+    } else if (cfg.type === "httpupgrade") {
+      out.transport = { type: "httpupgrade", host: cfg.hostHeader || cfg.sni || cfg.host, path: cfg.path || "/" };
     }
     return out;
   }
 
   if (cfg.proto === "ss") {
-    return { ...common, method: cfg.method || "aes-256-gcm", password: cfg.password || cfg.user || "" };
+    return { ...common, type: "shadowsocks", method: cfg.method || "aes-256-gcm", password: cfg.password || cfg.user || "" };
   }
 
   if (cfg.proto === "ssr") {
@@ -652,10 +715,77 @@ function buildOutbound(cfg) {
     };
   }
 
+  if (cfg.proto === "anytls") {
+    return {
+      ...common,
+      type: "anytls",
+      password: cfg.password || cfg.user || "",
+      tls: { enabled: true, server_name: cfg.sni || cfg.host, insecure: !!cfg.insecure }
+    };
+  }
+
   return null;
 }
 
 function nodeToSingBox(node) {
+  const scheme0 = String(node.raw || "").split("://")[0].toLowerCase();
+  if (scheme0 === "ss" || scheme0 === "ssr") {
+    // 手工解析，避免 base64 userinfo 里的 / + = 破坏 URL 解析
+    let body = node.raw.slice(node.raw.indexOf("://") + 3).split("#")[0];
+    let query = "";
+    const qi = body.indexOf("?");
+    if (qi !== -1) { query = body.slice(qi + 1); body = body.slice(0, qi); }
+    const qq = parseQuery(query);
+    const at = body.lastIndexOf("@");
+    let userPart = "";
+    let hp = null;
+    if (at !== -1) {
+      userPart = safeDecode(body.slice(0, at));
+      hp = splitHostPort(body.slice(at + 1));
+    } else {
+      const dec = tryDecodeBase64Text(body);
+      const at2 = dec.lastIndexOf("@");
+      if (at2 === -1) return null;
+      userPart = dec.slice(0, at2);
+      hp = splitHostPort(dec.slice(at2 + 1).split(/[?#]/)[0]);
+    }
+    if (!hp) return null;
+    let method = qq.method || "aes-256-gcm";
+    let password = "";
+    if (userPart.includes(":")) {
+      const i = userPart.indexOf(":");
+      method = userPart.slice(0, i) || method;
+      password = userPart.slice(i + 1);
+    } else if (userPart) {
+      const decoded = tryDecodeBase64Text(userPart);
+      if (decoded && decoded.includes(":")) {
+        const i = decoded.indexOf(":");
+        method = decoded.slice(0, i) || method;
+        password = decoded.slice(i + 1);
+      } else {
+        password = userPart;
+      }
+    }
+    return {
+      proto: scheme0 === "ssr" ? "ssr" : "ss",
+      host: hp.host,
+      port: hp.port,
+      user: userPart,
+      type: "tcp",
+      security: "none",
+      sni: "",
+      path: "",
+      hostHeader: "",
+      fp: "",
+      flow: "",
+      method,
+      password,
+      insecure: false,
+      pbk: "",
+      sid: ""
+    };
+  }
+
   let u;
   try { u = new URL(node.raw); } catch { return null; }
 
@@ -686,46 +816,7 @@ function nodeToSingBox(node) {
     };
   }
 
-  if (proto === "ss" || proto === "ssr") {
-    // ss://base64(method:password)@host:port or ss://base64@host:port
-    let method = q.method || "aes-256-gcm";
-    let password = "";
-    const userPart = u.username ? safeDecode(u.username) : "";
-    if (userPart.includes(":")) {
-      const i = userPart.indexOf(":");
-      method = userPart.slice(0, i) || method;
-      password = userPart.slice(i + 1);
-    } else if (userPart) {
-      // 可能是 base64(method:password)
-      const decoded = tryDecodeBase64Text(userPart);
-      if (decoded && decoded.includes(":")) {
-        const i = decoded.indexOf(":");
-        method = decoded.slice(0, i) || method;
-        password = decoded.slice(i + 1);
-      } else {
-        password = userPart;
-      }
-    }
-    return {
-      proto: proto === "ssr" ? "ssr" : "ss",
-      host: u.hostname,
-      port: u.port || "8388",
-      user: userPart,
-      type: "tcp",
-      security: "none",
-      sni: "",
-      path: "",
-      hostHeader: "",
-      fp: "",
-      flow: "",
-      method,
-      password,
-      insecure: false,
-      pbk: "",
-      sid: ""
-    };
-  }
-
+  const truthy = (v) => v === "1" || String(v || "").toLowerCase() === "true";
   if (proto === "hysteria2" || proto === "hy2") {
     return {
       proto: "hysteria2",
@@ -734,14 +825,14 @@ function nodeToSingBox(node) {
       user: safeDecode(u.username || ""),
       type: "udp",
       security: "tls",
-      sni: q.sni || u.hostname,
+      sni: q.sni || q.peer || u.hostname,
       path: "",
       hostHeader: "",
       fp: "",
       flow: "",
       method: "",
-      password: safeDecode(u.username || "") || (q.password || ""),
-      insecure: q.insecure === "1" || q.allowInsecure === "1",
+      password: safeDecode(u.username || "") || (q.password || q.auth || ""),
+      insecure: truthy(q.insecure) || truthy(q.allowInsecure) || truthy(q["skip-cert-verify"]),
       pbk: "",
       sid: ""
     };
@@ -792,9 +883,7 @@ function nodeToSingBox(node) {
 
 const PROBE_URLS = [
   "http://cp.cloudflare.com/generate_204",
-  "http://www.gstatic.com/generate_204",
-  "https://cp.cloudflare.com/generate_204",
-  "https://www.gstatic.com/generate_204"
+  "http://www.gstatic.com/generate_204"
 ];
 
 function nullDevice() {
@@ -803,38 +892,54 @@ function nullDevice() {
 
 // 在部分受限 Windows 环境里，Node 子进程 pipe 捕获会触发 EPERM；
 // 用文件描述符作为 stdio（而不是 pipe）最稳，跨平台也可用。
+// 必须异步 spawn：spawnSync 会阻塞事件循环，导致并发测试退化成串行。
 function runCurlCapture(args, timeoutMs) {
-  const tmpDir = fs.mkdtempSync(path.join(process.env.TMP || osTmp(), "curl-"));
-  const outFile = path.join(tmpDir, "out.txt");
-  const errFile = path.join(tmpDir, "err.txt");
-  let outFd = -1;
-  let errFd = -1;
-  try {
-    outFd = fs.openSync(outFile, "w");
-    errFd = fs.openSync(errFile, "w");
-    spawnSync("curl", args, { stdio: ["ignore", outFd, errFd], timeout: timeoutMs + 2000 });
-  } catch {
-    // ignore
-  } finally {
-    try { if (outFd !== -1) fs.closeSync(outFd); } catch {}
-    try { if (errFd !== -1) fs.closeSync(errFd); } catch {}
-  }
-  let out = "";
-  let err = "";
-  try { out = fs.readFileSync(outFile, "utf8"); } catch {}
-  try { err = fs.readFileSync(errFile, "utf8"); } catch {}
-  try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
-  return { out: out.trim(), err: err.trim() };
+  return new Promise((resolve) => {
+    const tmpDir = fs.mkdtempSync(path.join(process.env.TMP || osTmp(), "curl-"));
+    const outFile = path.join(tmpDir, "out.txt");
+    const errFile = path.join(tmpDir, "err.txt");
+    let outFd = -1;
+    let errFd = -1;
+    let child = null;
+    let timer = null;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      if (timer) clearTimeout(timer);
+      try { if (outFd !== -1) fs.closeSync(outFd); } catch {}
+      try { if (errFd !== -1) fs.closeSync(errFd); } catch {}
+      let out = "";
+      let err = "";
+      try { out = fs.readFileSync(outFile, "utf8"); } catch {}
+      try { err = fs.readFileSync(errFile, "utf8"); } catch {}
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+      resolve({ out: out.trim(), err: err.trim() });
+    };
+    try {
+      outFd = fs.openSync(outFile, "w");
+      errFd = fs.openSync(errFile, "w");
+      child = spawn("curl", args, { stdio: ["ignore", outFd, errFd] });
+      timer = setTimeout(() => {
+        try { child.kill("SIGKILL"); } catch {}
+        finish();
+      }, timeoutMs + 2000);
+      child.once("close", finish);
+      child.once("error", finish);
+    } catch {
+      finish();
+    }
+  });
 }
 
 function osTmp() {
   return process.platform === "win32" ? (process.env.TEMP || process.env.TMP || "C:\\Windows\\Temp") : "/tmp";
 }
 
-function curlProbe(proxyUrl, timeoutMs) {
+async function curlProbe(proxyUrl, timeoutMs) {
   const maxTime = Math.max(1, Math.ceil(timeoutMs / 1000));
   for (const url of PROBE_URLS) {
-    const { out } = runCurlCapture([
+    const { out } = await runCurlCapture([
       "-sS",
       "-L",
       "-o", nullDevice(),
@@ -864,7 +969,7 @@ async function singBoxRoundTrip(node, timeoutMs) {
   if (!hasSingBox()) return { ok: false, ms: 0, error: "no-sing-box" };
 
   const socksPort = 10800 + Math.floor(Math.random() * 40000);
-  const proxyUrl = `socks5://127.0.0.1:${socksPort}`;
+  const proxyUrl = `socks5h://127.0.0.1:${socksPort}`;
 
   const outbound = buildOutbound(cfg);
   if (!outbound) return { ok: false, ms: 0, error: "unsupported-outbound" };
@@ -875,24 +980,36 @@ async function singBoxRoundTrip(node, timeoutMs) {
     outbounds: [outbound]
   };
 
-  const tmpDir = fs.mkdtempSync(path.join(process.env.TMP || "/tmp", "sb-"));
+  const tmpDir = fs.mkdtempSync(path.join(process.env.TMP || osTmp(), "sb-"));
   const cfgFile = path.join(tmpDir, "config.json");
+  const errFile = path.join(tmpDir, "sb.err");
   fs.writeFileSync(cfgFile, JSON.stringify(config));
 
   let proc = null;
+  let errFd = -1;
   try {
-    proc = spawn(singBoxPath, ["run", "-c", cfgFile], { stdio: "ignore" });
+    errFd = fs.openSync(errFile, "w");
+    proc = spawn(singBoxPath, ["run", "-c", cfgFile], { stdio: ["ignore", "ignore", errFd] });
     // 等待 socks 端口就绪（最多 2s），比固定 sleep 更快也更稳
     const readyStart = Date.now();
     while (Date.now() - readyStart < 2000) {
+      if (proc.exitCode !== null) break;
       const ok = await tcpProbe("127.0.0.1", socksPort, 300);
       if (ok) break;
       await new Promise((r) => setTimeout(r, 100));
     }
-    return await probeViaProxy(proxyUrl, timeoutMs);
+    const r = await probeViaProxy(proxyUrl, timeoutMs);
+    if (!r.ok) {
+      try { fs.closeSync(errFd); errFd = -1; } catch {}
+      let sbErr = "";
+      try { sbErr = fs.readFileSync(errFile, "utf8").trim(); } catch {}
+      r.error = sbErr ? sbErr.split(/\r?\n/).slice(-1)[0].slice(0, 200) : "probe-failed";
+    }
+    return r;
   } catch (e) {
     return { ok: false, ms: 0, error: String(e) };
   } finally {
+    try { if (errFd !== -1) fs.closeSync(errFd); } catch {}
     try { proc?.kill("SIGKILL"); } catch {}
     try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
   }
@@ -907,7 +1024,7 @@ async function speedDownloadViaProxy(proxyUrl, timeoutMs) {
   ];
   for (const url of urls) {
     try {
-      const { out } = runCurlCapture([
+      const { out } = await runCurlCapture([
         "-sS",
         "-L",
         "-o", nullDevice(),
@@ -939,16 +1056,21 @@ async function main() {
   const startedAt = Date.now();
 
   log(`抓取 ${SOURCES.length} 个源...`);
-  const fetched = await mapConcurrent(SOURCES, 8, async (src) => {
+  const tFetch = Date.now();
+  const fetched = await mapConcurrent(SOURCES, FETCH_CONCURRENCY, async (src) => {
     const r = await fetchSource(src);
-    if (!r.ok) return { name: src.name, ok: false, links: 0, error: r.error };
-    const links = extractLinks(r.text);
-    return { name: src.name, ok: true, links: links.length, url: r.url, _links: links };
+    if (!r.ok) return { name: src.name, ok: false, links: 0, error: r.error || "fetch-failed", trusted: !!src.trusted };
+    const links = src.format === "clash" ? clashYamlToLinks(r.text) : extractLinks(r.text);
+    return { name: src.name, ok: true, links: links.length, url: r.url, _links: links, trusted: !!src.trusted };
   });
 
   const okSources = fetched.filter((s) => s.ok && s.links > 0);
   const totalLinks = fetched.reduce((a, s) => a + (s.links || 0), 0);
-  log(`源成功 ${okSources.length}/${SOURCES.length}，提取 ${totalLinks} 条链接`);
+  log(`源成功 ${okSources.length}/${SOURCES.length}，提取 ${totalLinks} 条链接（耗时 ${((Date.now() - tFetch) / 1000).toFixed(1)}s）`);
+  const failedSources = fetched.filter((s) => !s.ok || s.links === 0);
+  if (failedSources.length) {
+    log(`失败/空源 ${failedSources.length} 个: ` + failedSources.map((s) => `${s.name}(${s.ok ? "0 links" : String(s.error || "error").slice(0, 60)})`).join(" | "));
+  }
 
   if (okSources.length === 0) {
     const payload = { ok: false, error: "all sources failed", updatedAt: nowISO(), nodes: [], stats: { sources: SOURCES.length, okSources: 0, links: 0, parsed: 0, deduped: 0, tcpReachable: 0, usable: 0, out: 0 } };
@@ -960,11 +1082,16 @@ async function main() {
     return;
   }
 
+  // 精选源排在前面解析，dedupe 时节点会保留 trusted 标记
+  const orderedOkSources = [...okSources].sort((a, b) => Number(!!b.trusted) - Number(!!a.trusted));
   const parsed = [];
-  for (const s of okSources) {
+  for (const s of orderedOkSources) {
     for (const link of s._links) {
       const n = parseNode(link, s.name);
-      if (n) parsed.push(n);
+      if (n) {
+        n.trusted = !!s.trusted;
+        parsed.push(n);
+      }
     }
   }
   log(`解析出 ${parsed.length} 条节点`);
@@ -981,18 +1108,79 @@ async function main() {
     .filter((n) => !PREFERRED_REGIONS.has(n.region))
     .sort((a, b) => (a.pri ?? 99) - (b.pri ?? 99));
 
-  let candidates = [];
-  if (preferred.length >= LIMIT) {
-    candidates = preferred.slice(0, MAX_CANDIDATES);
-  } else {
-    candidates = preferred.concat(others).slice(0, MAX_CANDIDATES);
+  // 按 (地区, 协议) 分桶轮询抽样，避免候选全挤在同一地区/协议
+  function pickCandidates(list, limit) {
+    const buckets = new Map();
+    const hash = (s) => {
+      let h = 2166136261;
+      for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+      return h >>> 0;
+    };
+    for (const n of list) {
+      const key = `${n.region || "??"}|${n.proto}`;
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key).push(n);
+    }
+    // 每个桶内按 host 哈希排序打散，避免每次只测到最前面同一批死节点
+    for (const arr of buckets.values()) arr.sort((a, b) => hash(a.host + ":" + a.port) - hash(b.host + ":" + b.port));
+    const keys = [...buckets.keys()].sort((a, b) => {
+      const pa = REGION_PRIORITY[a.split("|")[0]] ?? 99;
+      const pb = REGION_PRIORITY[b.split("|")[0]] ?? 99;
+      return pa - pb || a.localeCompare(b);
+    });
+    const queues = keys.map((k) => buckets.get(k));
+    const out = [];
+    while (out.length < limit) {
+      let added = false;
+      for (const q of queues) {
+        if (!q.length) continue;
+        out.push(q.shift());
+        added = true;
+        if (out.length >= limit) return out;
+      }
+      if (!added) break;
+    }
+    return out;
   }
-  log(`候选 ${candidates.length} 条（近大陆 ${preferred.length} / 其他 ${others.length}）`);
+
+  const nodeKey = (n) => `${n.host}:${n.port}:${n.proto}`;
+  // hysteria2/tuic/wireguard 走 UDP：TCP 探测会误杀，直接放行给代理测试；
+  // 但免费 UDP 节点失败率极高，候选池里限制其占比，把名额留给 TCP 可验证节点。
+  const UDP_PROTOS = new Set(["hysteria2", "hy2", "tuic", "wireguard"]);
+  const pickWithTrusted = (list, limit) => {
+    if (limit <= 0 || !list.length) return [];
+    const trusted = list.filter((n) => n.trusted);
+    const tQuota = Math.min(trusted.length, Math.floor(limit * TRUSTED_SHARE));
+    const picked = tQuota > 0 ? pickCandidates(trusted, tQuota) : [];
+    const pickedKeys = new Set(picked.map(nodeKey));
+    const rest = list.filter((n) => !pickedKeys.has(nodeKey(n)));
+    return picked.concat(pickCandidates(rest, limit - picked.length));
+  };
+
+  const trustedPreferred = preferred.filter((n) => n.trusted);
+  const preferredNonUdp = preferred.filter((n) => !UDP_PROTOS.has(n.proto));
+  const preferredUdp = preferred.filter((n) => UDP_PROTOS.has(n.proto));
+  const udpQuota = Math.min(preferredUdp.length, Math.floor(MAX_CANDIDATES * UDP_SHARE));
+  let candidates = pickWithTrusted(preferredNonUdp, MAX_CANDIDATES - udpQuota);
+  if (candidates.length < MAX_CANDIDATES && preferredUdp.length) {
+    candidates = candidates.concat(pickWithTrusted(preferredUdp, MAX_CANDIDATES - candidates.length));
+  }
+  if (preferred.length < LIMIT) {
+    const pickedKeys = new Set(candidates.map(nodeKey));
+    const restOthers = others.filter((n) => !pickedKeys.has(nodeKey(n)));
+    candidates = candidates.concat(pickWithTrusted(restOthers, MAX_CANDIDATES - candidates.length));
+  }
+  const udpCount = candidates.filter((n) => UDP_PROTOS.has(n.proto)).length;
+  const trustedCount = candidates.filter((n) => n.trusted).length;
+  log(`候选 ${candidates.length} 条（近大陆 ${preferred.length} / 其他 ${others.length}，其中精选 ${trustedPreferred.length} 入池 ${trustedCount}，UDP ${udpCount} 条）`);
 
   log(`TCP 探测（并发 ${TCP_CONCURRENCY}, 超时 ${TCP_TIMEOUT_MS}ms）...`);
-  const tcp = await mapConcurrent(candidates, TCP_CONCURRENCY, async (n) => ({ n, ok: await tcpProbe(n.host, n.port, TCP_TIMEOUT_MS) }));
+  const tcp = await mapConcurrent(candidates, TCP_CONCURRENCY, async (n) => ({
+    n,
+    ok: UDP_PROTOS.has(n.proto) ? true : await tcpProbe(n.host, n.port, TCP_TIMEOUT_MS)
+  }));
   const tcpOk = tcp.filter((x) => x.ok).map((x) => x.n);
-  log(`TCP 可达 ${tcpOk.length} 条`);
+  log(`TCP 可达/UDP 候选 ${tcpOk.length} 条（其中 UDP 类 ${tcpOk.filter((n) => UDP_PROTOS.has(n.proto)).length} 条，耗时 ${((Date.now() - startedAt) / 1000).toFixed(1)}s）`);
 
   const hasSB = hasSingBox();
   if (SKIP_SING_BOX) {
@@ -1007,11 +1195,21 @@ async function main() {
   if (!SKIP_SING_BOX && hasSB) {
     log(`代理测试（并发 ${PROXY_TEST_CONCURRENCY}, 超时 ${PROXY_TEST_TIMEOUT_MS}ms）...`);
     const tests = await mapConcurrent(tcpOk, PROXY_TEST_CONCURRENCY, async (n) => ({ n, r: await singBoxRoundTrip(n, PROXY_TEST_TIMEOUT_MS) }));
+    const errCounts = new Map();
+    for (const x of tests) {
+      if (x.r.ok) continue;
+      const k = `${x.n.proto}: ${x.r.error || "unknown"}`;
+      errCounts.set(k, (errCounts.get(k) || 0) + 1);
+    }
+    if (errCounts.size) {
+      const top = [...errCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+      log("代理测试失败原因 Top:", top.map(([k, v]) => `${v}x ${k}`));
+    }
     usable = tests
       .filter((x) => x.r.ok)
       .map((x) => ({ node: x.n, ms: x.r.ms, verified: true }))
       .filter((x) => !x.ms || x.ms <= SLOWEST_ALLOWED_MS);
-    log(`代理可用 ${usable.length} 条（超时阈值 ${SLOWEST_ALLOWED_MS}ms）`);
+    log(`代理可用 ${usable.length} 条（超时阈值 ${SLOWEST_ALLOWED_MS}ms，耗时 ${((Date.now() - startedAt) / 1000).toFixed(1)}s）`);
   } else {
     usable = tcpOk.map((n) => ({ node: n, ms: 0, verified: false }));
     log(`仅 TCP 可达 ${usable.length} 条（未验证代理可用性）`);
@@ -1060,7 +1258,7 @@ async function main() {
       const cfg = nodeToSingBox(item.node);
       if (!cfg) return { ...item, mbps: 0 };
       const socksPort = 10800 + Math.floor(Math.random() * 40000);
-      const proxyUrl = `socks5://127.0.0.1:${socksPort}`;
+      const proxyUrl = `socks5h://127.0.0.1:${socksPort}`;
       const outbound = buildOutbound(cfg);
       if (!outbound) return { ...item, mbps: 0 };
       const config = {
@@ -1162,7 +1360,13 @@ async function main() {
   log(JSON.stringify(outNodes.map((n) => ({ name: n.name, region: n.region, proto: n.proto, latencyMs: n.latencyMs, mbps: n.mbps })), null, 2));
 }
 
-main().catch((e) => {
-  console.error("[check] fatal:", e);
-  process.exitCode = 1;
-});
+import { pathToFileURL } from "node:url";
+const isMain = process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url;
+if (isMain) {
+  main().catch((e) => {
+    console.error("[check] fatal:", e);
+    process.exitCode = 1;
+  });
+}
+
+export { parseNode, securityFilter, dedupe, tcpProbe, nodeToSingBox, buildOutbound, extractLinks, resolveSingBoxPath, hasSingBox, singBoxRoundTrip };
