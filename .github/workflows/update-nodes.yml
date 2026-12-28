@@ -8,8 +8,8 @@ on:
       - "scripts/**"
       - ".github/workflows/update-nodes.yml"
   schedule:
-    # 每 30 分钟（实际可能有排队延迟）
-    - cron: "*/30 * * * *"
+    # 错开整点，降低 GitHub Actions cron 延迟/漏触发概率
+    - cron: "7,37 * * * *"
 
 permissions:
   contents: write
@@ -32,6 +32,8 @@ jobs:
           node-version: "20"
 
       - name: Install sing-box
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if command -v sing-box >/dev/null 2>&1; then
@@ -40,13 +42,27 @@ jobs:
           fi
           echo "installing sing-box..."
           API="https://api.github.com/repos/SagerNet/sing-box/releases/latest"
-          URL=$(curl -fsSL "$API" | grep -oE 'https://[^"]+sing-box-[0-9.]+-linux-amd64\.tar\.gz' | head -n1 || true)
+          RESP=$(curl -fsSL \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$API" || true)
+          URL=$(printf '%s' "$RESP" | grep -oE 'https://[^"]+sing-box-[0-9.]+-linux-amd64\.tar\.gz' | head -n1 || true)
+          if [ -z "${URL:-}" ]; then
+            echo "API failed or rate-limited, falling back to release redirect..." >&2
+            REDIR=$(curl -sSI -o /dev/null -w '%{redirect_url}' https://github.com/SagerNet/sing-box/releases/latest || true)
+            TAG=$(printf '%s' "$REDIR" | sed -n 's#.*/tag/##p' | tr -d '\r')
+            TAG="${TAG#v}"
+            if [ -n "${TAG:-}" ]; then
+              URL="https://github.com/SagerNet/sing-box/releases/download/v${TAG}/sing-box-${TAG}-linux-amd64.tar.gz"
+            fi
+          fi
           if [ -z "${URL:-}" ]; then
             echo "failed to resolve sing-box release url" >&2
             exit 1
           fi
           echo "downloading $URL"
-          curl -fsSL "$URL" -o /tmp/sing-box.tar.gz
+          curl -fsSL --retry 3 --retry-delay 2 "$URL" -o /tmp/sing-box.tar.gz
           mkdir -p /tmp/singbox
           tar -xzf /tmp/sing-box.tar.gz -C /tmp/singbox
           BIN=$(find /tmp/singbox -type f -name sing-box | head -n1)
