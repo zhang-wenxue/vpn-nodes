@@ -508,8 +508,8 @@ function parseNode(raw, sourceName) {
   const query = qIdx !== -1 ? rest.slice(qIdx + 1) : "";
   const body = qIdx !== -1 ? rest.slice(0, qIdx) : rest;
 
-  if (/[?&](allowInsecure|insecure|skip[-_]?cert[-_]?verify|allow_insecure)=1/i.test("?" + query)) insecure = true;
-  if (/allowInsecure"?\s*[:=]\s*"?1"?/i.test(original)) insecure = true;
+  if (/[?&](allowInsecure|insecure|skip[-_]?cert[-_]?verify|allow_insecure|verify_cert)=(1|true)/i.test("?" + query)) insecure = true;
+  if (/["']?(?:allowInsecure|insecure|skip[-_]?cert[-_]?verify|allow_insecure)["']?\s*[:=]\s*["']?(?:1|true)["']?/i.test(original)) insecure = true;
 
   if (scheme === "vmess") {
     const b64 = body.replace(/^vmess:\/\//, "").replace(/\s+/g, "");
@@ -570,16 +570,140 @@ function isPrivateHost(host) {
   return false;
 }
 
+const UNSAFE_SS_METHODS = new Set([
+  "none", "plain", "dummy", "rc4", "rc4-md5", "table",
+  "des-cfb", "bf-cfb", "aes-128-cfb", "aes-192-cfb", "aes-256-cfb",
+  "chacha20", "salsa20"
+]);
+
+function isInsecureKey(key) {
+  const k = String(key || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  return k.includes("insecure") || k.includes("skipcert") || k === "verifycert";
+}
+
+// 从 URI 查询串中移除 allowInsecure / skip-cert-verify 等关闭证书校验的参数
+function stripInsecureFromUri(raw) {
+  const hashIdx = raw.indexOf("#");
+  const frag = hashIdx === -1 ? "" : raw.slice(hashIdx);
+  const pre = hashIdx === -1 ? raw : raw.slice(0, hashIdx);
+  const qIdx = pre.indexOf("?");
+  if (qIdx === -1) return { raw, changed: false };
+  const head = pre.slice(0, qIdx);
+  const kept = [];
+  let changed = false;
+  for (const part of pre.slice(qIdx + 1).split("&")) {
+    if (!part) continue;
+    const eq = part.indexOf("=");
+    const key = eq === -1 ? part : part.slice(0, eq);
+    if (isInsecureKey(safeDecode(key))) {
+      changed = true;
+      continue;
+    }
+    kept.push(part);
+  }
+  if (!changed) return { raw, changed: false };
+  return { raw: head + (kept.length ? "?" + kept.join("&") : "") + frag, changed: true };
+}
+
+// vmess:// 的负载是 base64 JSON，需要解码后移除不安全字段再重新编码，保留 # 名称
+function stripInsecureFromVmess(raw) {
+  const hashIdx = raw.indexOf("#");
+  const suffix = hashIdx === -1 ? "" : raw.slice(hashIdx);
+  const pre = hashIdx === -1 ? raw : raw.slice(0, hashIdx);
+  const b64 = pre.replace(/^vmess:\/\//i, "").split("?")[0].replace(/\s+/g, "");
+  const d = decodeVmess(b64);
+  if (!d) return { raw, changed: false };
+  let changed = false;
+  for (const k of Object.keys(d)) {
+    if (isInsecureKey(k)) {
+      delete d[k];
+      changed = true;
+    }
+  }
+  if (!changed) return { raw, changed: false };
+  return {
+    raw: "vmess://" + Buffer.from(JSON.stringify(d), "utf8").toString("base64") + suffix,
+    changed: true
+  };
+}
+
+function isValidNodeShape(n) {
+  if (!n.host || !n.port || !n.raw) return false;
+  if (isPrivateHost(n.host)) return false;
+  const p = parseInt(n.port, 10);
+  if (!p || p < 1 || p > 65535) return false;
+  if (!/^[a-zA-Z0-9.\-_:]+$/.test(n.host)) return false;
+  if (/^(example\.com|test\.com)$/i.test(n.host)) return false;
+  return true;
+}
+
+// 可修复的安全处理：
+// 1) 移除 allowInsecure / skip-cert-verify 等关闭 TLS 校验的参数，强制开启证书校验
+// 2) 对无法自动修复的弱加密/非法配置做隔离剔除，并记录原因
+function repairNodeSecurity(n) {
+  if (!n || typeof n.raw !== "string") return { node: null, reason: "invalid" };
+  if (!isValidNodeShape(n)) return { node: null, reason: "invalid-address" };
+  const scheme = String(n.raw).split("://")[0].toLowerCase();
+  let raw = n.raw;
+  const reasons = [];
+
+  if (scheme === "vmess") {
+    const r = stripInsecureFromVmess(raw);
+    if (r.changed) {
+      raw = r.raw;
+      reasons.push("tls-verify-disabled");
+    }
+  } else if (raw.includes("?")) {
+    const r = stripInsecureFromUri(raw);
+    if (r.changed) {
+      raw = r.raw;
+      reasons.push("tls-verify-disabled");
+    }
+  }
+
+  if (scheme === "ss") {
+    const cfg = nodeToSingBox({ ...n, raw });
+    const method = String(cfg?.method || "").toLowerCase();
+    if (!method || UNSAFE_SS_METHODS.has(method)) {
+      return { node: null, reason: "weak-shadowsocks-encryption" };
+    }
+  }
+
+  const pn = parseNode(raw, n.source || "unknown");
+  if (!pn) return { node: null, reason: "parse-failed" };
+  if (pn.insecure) return { node: null, reason: "unrepairable-insecure" };
+  if (!isValidNodeShape(pn)) return { node: null, reason: "invalid-address" };
+
+  const repaired = reasons.length > 0 || !!n.insecure;
+  const out = {
+    ...n,
+    ...pn,
+    insecure: false,
+    repaired,
+    repairedReasons: reasons.length ? reasons : (n.insecure ? ["tls-verify-disabled"] : [])
+  };
+  return { node: out, reason: null };
+}
+
+function sanitizeNodes(nodes) {
+  const stats = { checked: nodes.length, repaired: 0, dropped: 0, dropReasons: {} };
+  const out = [];
+  for (const n of nodes) {
+    const r = repairNodeSecurity(n);
+    if (!r.node) {
+      stats.dropped++;
+      const key = r.reason || "invalid";
+      stats.dropReasons[key] = (stats.dropReasons[key] || 0) + 1;
+      continue;
+    }
+    if (r.node.repaired) stats.repaired++;
+    out.push(r.node);
+  }
+  return { nodes: out, stats };
+}
+
 function securityFilter(nodes) {
-  return nodes.filter((n) => {
-    if (!n.host || !n.port || !n.raw) return false;
-    if (isPrivateHost(n.host)) return false;
-    const p = parseInt(n.port, 10);
-    if (!p || p < 1 || p > 65535) return false;
-    if (!/^[a-zA-Z0-9.\-_:]+$/.test(n.host)) return false;
-    if (/^(example\.com|test\.com)$/i.test(n.host)) return false;
-    return true;
-  });
+  return sanitizeNodes(nodes).nodes;
 }
 
 function dedupe(nodes) {
@@ -716,7 +840,7 @@ function buildOutbound(cfg) {
       out.transport = { type: "httpupgrade", host: cfg.hostHeader || cfg.sni || cfg.host, path: cfg.path || "/" };
     }
     if (cfg.security === "tls") {
-      out.tls = { enabled: true, server_name: cfg.sni || cfg.host, insecure: !!cfg.insecure };
+      out.tls = { enabled: true, server_name: cfg.sni || cfg.host, insecure: false };
     }
     return out;
   }
@@ -731,7 +855,7 @@ function buildOutbound(cfg) {
       out.tls = {
         enabled: true,
         server_name: cfg.sni || cfg.host,
-        insecure: !!cfg.insecure,
+        insecure: false,
         utls: { enabled: true, fingerprint: cfg.fp || "chrome" }
       };
       if (cfg.security === "reality") {
@@ -752,7 +876,7 @@ function buildOutbound(cfg) {
   if (cfg.proto === "trojan") {
     const out = { ...common, password: cfg.user || cfg.password || "" };
     if (cfg.security === "tls" || cfg.security === "reality" || cfg.sni || cfg.type === "ws" || cfg.type === "grpc") {
-      out.tls = { enabled: true, server_name: cfg.sni || cfg.host, insecure: !!cfg.insecure };
+      out.tls = { enabled: true, server_name: cfg.sni || cfg.host, insecure: false };
     }
     if (cfg.type === "ws") {
       out.transport = { type: "ws", path: cfg.path || "/", headers: { Host: cfg.hostHeader || cfg.sni || cfg.host } };
@@ -778,7 +902,7 @@ function buildOutbound(cfg) {
       ...common,
       type: "hysteria2",
       password: cfg.password || cfg.user || "",
-      tls: { enabled: true, server_name: cfg.sni || cfg.host, insecure: !!cfg.insecure }
+      tls: { enabled: true, server_name: cfg.sni || cfg.host, insecure: false }
     };
   }
 
@@ -788,7 +912,7 @@ function buildOutbound(cfg) {
       type: "tuic",
       uuid: cfg.user || "",
       password: cfg.password || "",
-      tls: { enabled: true, server_name: cfg.sni || cfg.host, insecure: !!cfg.insecure }
+      tls: { enabled: true, server_name: cfg.sni || cfg.host, insecure: false }
     };
   }
 
@@ -797,7 +921,7 @@ function buildOutbound(cfg) {
       ...common,
       type: "anytls",
       password: cfg.password || cfg.user || "",
-      tls: { enabled: true, server_name: cfg.sni || cfg.host, insecure: !!cfg.insecure }
+      tls: { enabled: true, server_name: cfg.sni || cfg.host, insecure: false }
     };
   }
 
@@ -1269,7 +1393,7 @@ async function speedDownloadViaProxy(proxyUrl, timeoutMs) {
 
 /* ---------------- 远程分片（GitHub Actions，本机关机时运行） ---------------- */
 
-async function runRemoteShard({ deduped, okSources, totalLinks, parsedCount, startedAt }) {
+async function runRemoteShard({ deduped, okSources, totalLinks, parsedCount, startedAt, securityStats }) {
   const UDP_PROTOS = new Set(["hysteria2", "hy2", "tuic", "wireguard"]);
   const seed = process.env.SHARD_SEED || String(Math.floor(Date.now() / (2 * 3600 * 1000)));
   const sorted = [...deduped].sort((a, b) => {
@@ -1325,6 +1449,8 @@ async function runRemoteShard({ deduped, okSources, totalLinks, parsedCount, sta
     port: x.node.port,
     source: x.node.source,
     trusted: !!x.node.trusted,
+    repaired: !!x.node.repaired,
+    insecure: false,
     latencyMs: x.ms || null
   }));
 
@@ -1345,7 +1471,8 @@ async function runRemoteShard({ deduped, okSources, totalLinks, parsedCount, sta
       tcpOk: tcpOk.length,
       tested: allResults.length,
       found: xx.length,
-      queued: top.length
+      queued: top.length,
+      security: securityStats
     },
     candidates: top
   };
@@ -1482,12 +1609,19 @@ async function main() {
     if (list.length) log(`载入远程候选 ${addedRemote}/${list.length} 条（来源队列 ${path.basename(REMOTE_QUEUE_FILE)}）`);
   }
 
-  const safe = securityFilter(parsed);
+  const secResult = sanitizeNodes(parsed);
+  const safe = secResult.nodes;
+  const securityStats = secResult.stats;
   const deduped = dedupe(safe);
+  const dropDetail = Object.entries(securityStats.dropReasons)
+    .sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => `${k}=${v}`)
+    .join(", ");
+  log(`安全处理：检查 ${securityStats.checked}，修复为安全配置 ${securityStats.repaired}，剔除 ${securityStats.dropped}${dropDetail ? `（${dropDetail}）` : ""}`);
   log(`安全清洗+去重后 ${deduped.length} 条`);
 
   if (IS_REMOTE) {
-    await runRemoteShard({ deduped, okSources, totalLinks, parsedCount: parsed.length, startedAt });
+    await runRemoteShard({ deduped, okSources, totalLinks, parsedCount: parsed.length, startedAt, securityStats });
     return;
   }
 
@@ -1498,8 +1632,18 @@ async function main() {
   const byKey = new Map(deduped.map((n) => [nodeKey(n), n]));
 
   const mergeLocalNode = (raw, sourceName, flags = {}) => {
-    const pn = parseNode(raw, sourceName);
-    if (!pn || !securityFilter([pn]).length) return "invalid";
+    const parsedNode = parseNode(raw, sourceName);
+    if (!parsedNode) return "invalid";
+    securityStats.checked++;
+    const rr = repairNodeSecurity(parsedNode);
+    if (!rr.node) {
+      securityStats.dropped++;
+      const key = rr.reason || "invalid";
+      securityStats.dropReasons[key] = (securityStats.dropReasons[key] || 0) + 1;
+      return "invalid";
+    }
+    const pn = rr.node;
+    if (pn.repaired) securityStats.repaired++;
     pn.trusted = true;
     const k = nodeKey(pn);
     const ex = byKey.get(k);
@@ -1738,7 +1882,8 @@ async function main() {
         firstPassOk: firstPassOkCount,
         skippedByBudget: skippedScanCount,
         usable: 0,
-        out: 0
+        out: 0,
+        security: securityStats
       }
     };
     fs.writeFileSync(path.join(DATA_DIR, "nodes.json"), JSON.stringify(payload, null, 2));
@@ -1856,7 +2001,8 @@ async function main() {
     flag: node.flag,
     source: node.source,
     pinned: !!node.pinned,
-    insecure: !!node.insecure,
+    insecure: false,
+    repaired: !!node.repaired,
     verified: !!verified,
     passes: passes ?? null,
     latencyMs: typeof ms === "number" && ms > 0 ? ms : null,
@@ -1889,7 +2035,8 @@ async function main() {
       firstPassOk: firstPassOkCount,
       skippedByBudget: skippedScanCount,
       usable: usable.length,
-      out: outNodes.length
+      out: outNodes.length,
+      security: securityStats
     },
     nodes: outNodes
   };
@@ -1919,4 +2066,4 @@ if (isMain) {
   });
 }
 
-export { parseNode, securityFilter, dedupe, tcpProbe, nodeToSingBox, buildOutbound, extractLinks, resolveSingBoxPath, hasSingBox, singBoxRoundTrip };
+export { parseNode, securityFilter, sanitizeNodes, repairNodeSecurity, dedupe, tcpProbe, nodeToSingBox, buildOutbound, extractLinks, resolveSingBoxPath, hasSingBox, singBoxRoundTrip };

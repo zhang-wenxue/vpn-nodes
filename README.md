@@ -37,10 +37,11 @@ $env:SKIP_SING_BOX="1"
 node scripts/check_nodes.mjs --limit 20
 ```
 
-## 自动更新（本机开机 + GitHub 备用）
+## 自动更新（本机 + GitHub Actions 并行）
 
-- **本机开机：** Windows 计划任务每 2 小时以**隐藏窗口**运行本地检测，只有本机实测稳定的节点才会更新正式订阅 `data/sub-base64.txt`。
-- **本机关机：** GitHub Actions `update-remote-candidates` 检测到心跳超过 3 小时后启动 8 个分片并行预筛，只更新候选队列 `data/remote-candidates.json`，不覆盖正式订阅。
+- **本机：** Windows 计划任务每 2 小时以**隐藏窗口**运行本地检测，只有本机实测稳定的节点才会更新正式订阅 `data/sub-base64.txt`。
+- **GitHub Actions：** `update-remote-candidates` 每 2 小时（北京时间 08:17、10:17、12:17…）启动 8 个 matrix 分片并行抓源/安全处理/去重/TCP+代理预筛，**与本机是否在线无关**；合并后只更新候选队列 `data/remote-candidates.json`，不覆盖正式订阅。本机下轮会读取候选队列并重新做最终验证。
+- **安全处理：** 抓源解析后先做安全检测，自动移除关闭 TLS 证书校验的参数（`allowInsecure` / `skip-cert-verify` 等）把节点修复为安全配置；无法安全修复的弱加密或非法地址会剔除并记录原因。
 - 已验证据和置顶节点（`data/pinned.txt`）直接进入最终测试，不参与候选筛选/轮选。
 - 源贡献统计：`data/source-stats.json`；本机缓存：`cache/`（不提交）。
 - 配置细节见 `docs/local-cron.md`。
@@ -83,6 +84,7 @@ node scripts/check_nodes.mjs --limit 20
 - `scripts/check_nodes.mjs`：抓取/清洗/批量测通/稳定性复测/测速/排序脚本
 - `scripts/local-update.ps1` / `run-local-update.vbs`：本机每 2 小时隐藏窗口更新
 - `scripts/merge_remote_candidates.mjs`：合并 GitHub 分片候选队列
+- 安全处理统计记录在 `data/nodes.json` / `data/remote-stats.json` 的 `security` 字段中
 - `data/nodes.json`：机器可读结果
 - `data/nodes.js`：给本地 `file://` 页面读取的结果
 - `data/sub.txt`：纯节点链接（换行分隔）

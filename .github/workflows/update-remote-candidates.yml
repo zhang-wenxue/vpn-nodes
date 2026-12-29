@@ -13,42 +13,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  check-local:
-    runs-on: ubuntu-latest
-    outputs:
-      offline: ${{ steps.hb.outputs.offline }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Check local heartbeat
-        id: hb
-        run: |
-          set -euo pipefail
-          TS=$(node -e "try{const d=require('./data/heartbeat.json');process.stdout.write(String(d.updatedAt||''))}catch(e){}" 2>/dev/null || true)
-          if [ -z "$TS" ]; then
-            AGE=999999
-          else
-            TS_SEC=$(date -u -d "$TS" +%s 2>/dev/null || echo 0)
-            NOW=$(date -u +%s)
-            if [ "$TS_SEC" -gt 0 ]; then
-              AGE=$((NOW - TS_SEC))
-            else
-              AGE=999999
-            fi
-          fi
-          echo "heartbeat_age_seconds=$AGE"
-          if [ "$AGE" -lt 10800 ]; then
-            echo "local PC is online (heartbeat fresh); skip remote scan"
-            echo "offline=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "local PC is offline; run remote candidate scan"
-            echo "offline=true" >> "$GITHUB_OUTPUT"
-          fi
-
   shard:
-    needs: check-local
-    if: needs.check-local.outputs.offline == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -133,8 +98,8 @@ jobs:
           retention-days: 1
 
   merge:
-    needs: [check-local, shard]
-    if: needs.check-local.outputs.offline == 'true' && needs.shard.result == 'success'
+    needs: shard
+    if: needs.shard.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

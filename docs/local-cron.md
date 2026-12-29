@@ -1,6 +1,6 @@
 # 本地定时检测 + GitHub 备用预筛
 
-GitHub Actions 的服务器在海外，测出的“可用节点”在国内网络下可能完全连不上，所以**正式订阅只由本机验证结果更新**。本机关机期间，GitHub Actions 只负责抓源、分片预筛并维护候选队列，不覆盖订阅。
+GitHub Actions 的服务器在海外，测出的“可用节点”在国内网络下可能完全连不上，所以**正式订阅只由本机验证结果更新**。GitHub Actions 负责抓源、安全处理、分片预筛并维护候选队列，不覆盖订阅；它每 2 小时独立运行，与本机是否在线无关。
 
 ## 工作方式
 
@@ -8,7 +8,7 @@ GitHub Actions 的服务器在海外，测出的“可用节点”在国内网�
 
 - Windows 计划任务 `vpn-nodes-local-update` 调用 `scripts/run-local-update.vbs`，由 `wscript.exe` 以隐藏窗口启动 `scripts/local-update.ps1`
 - 本机运行 `scripts/check_nodes.mjs`：
-  1. 抓取 90+ 个免费节点源（超大源单源最多均匀采样 5000 条）
+  1. 抓取 90+ 个免费节点源（超大源单源最多均匀采样 5000 条），解析后做安全检测/自动修复/去重
   2. 合并 `data/remote-candidates.json`（GitHub 预筛候选，可选）
   3. **已验证据 + `data/pinned.txt` 置顶节点直接进入最终测试**：不参加筛选、不参加轮选、不做 TCP 淘汰
   4. 其余候选按“未测/最久未测优先”跨轮次轮选（默认每轮最多 4000 条，历史记录在 `cache/scan-state.json`），逐步覆盖全量候选
@@ -19,14 +19,15 @@ GitHub Actions 的服务器在海外，测出的“可用节点”在国内网�
 - 手机订阅地址不变：
   `https://gh-proxy.com/https://raw.githubusercontent.com/zhang-wenxue/vpn-nodes/main/data/sub-base64.txt`
 
-### 本机关机时（GitHub 备用）
+### 云端预筛（GitHub Actions，与本机并行）
 
 - workflow：`.github/workflows/update-remote-candidates.yml`
-- 每 2 小时检查 `data/heartbeat.json`：如果本机最近 3 小时内更新过，跳过；超过 3 小时认为本机关机
-- 关机时启动 8 个 matrix 分片并行抓源/去重/TCP+代理预筛
+- 每 2 小时（UTC `17 */2 * * *`，即北京时间 08:17、10:17、12:17…）自动运行，也可以在 GitHub Actions 页面手动点 **Run workflow**
+- **不再检查本机心跳**：无论电脑是否开机都会启动 8 个 matrix 分片并行抓源/安全处理/去重/TCP+代理预筛
 - 合并后只写入 `data/remote-candidates.json` 和 `data/remote-stats.json`，**不会覆盖正式订阅**
-- 本机下次开机后会读取候选队列并优先测试
-- GitHub 自带 `schedule` 可能延迟或漏触发；可在 GitHub Actions 页面手动点 **Run workflow**，或按之前的方式用免费外部定时器调用 `workflow_dispatch`
+- 本机下轮运行时读取候选队列，仍需本机重新验证后才会进入正式订阅
+- 如果 GitHub 自带 `schedule` 延迟或漏触发，可用外部定时器调用 `workflow_dispatch`（需要 Actions 写权限的 PAT）
+- 安全处理在分片内完成：解析后自动移除 `allowInsecure` / `skip-cert-verify` 等关闭 TLS 校验的参数并重新验证；无法安全修复的节点剔除并在分片统计 `security` 中记录数量与原因
 
 ## 计划任务注册（隐藏窗口，每 2 小时）
 
@@ -65,5 +66,6 @@ Unregister-ScheduledTask -TaskName "vpn-nodes-local-update" -Confirm:$false
 - 本机需要配置可免密 `git push` 的 GitHub 凭据（当前仓库已配置）。
 - 默认每 2 小时运行一次，单轮有 600 秒时间预算，到点后剩余候选留到下一轮。
 - 电脑关机期间订阅保持上一次本机验证结果；开机后任务会补跑并更新。
+- 云端分片与本地任务互不阻塞：云端始终独立运行，本地始终负责正式订阅的最终验证。
 - 已验证据保存在 `cache/verified.json`（本机缓存，不上传），扫描进度在 `cache/scan-state.json`。
 - 请不要把 `cache/` 删除；删了只会导致已测记录和已验证据重新积累。

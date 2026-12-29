@@ -77,6 +77,8 @@ const queued = all.slice(0, QUEUE_LIMIT).map((c) => ({
   port: String(c.port || ""),
   source: c.source || "remote-candidates",
   trusted: !!c.trusted,
+  repaired: !!c.repaired,
+  insecure: false,
   latencyMs: c.latencyMs ?? null
 }));
 
