@@ -1,10 +1,10 @@
 {
-  "updatedAt": "2026-12-29T16:28:40.809Z",
+  "updatedAt": "2026-12-29T16:46:15.435Z",
   "generatedBy": "merge_remote_candidates.mjs",
   "queue": {
     "shardFiles": 8,
-    "candidatesTotal": 4933,
-    "unique": 4874,
+    "candidatesTotal": 4936,
+    "unique": 4936,
     "queued": 4000,
     "queueLimit": 4000
   },
@@ -13,22 +13,22 @@
       "file": "shard-0-of-8.json",
       "shard": 0,
       "totalShards": 8,
-      "updatedAt": "2026-12-29T16:28:05.824Z",
+      "updatedAt": "2026-12-29T16:43:58.839Z",
       "stats": {
         "sources": 92,
-        "okSources": 88,
-        "links": 140442,
-        "parsed": 132479,
-        "deduped": 45545,
-        "shardNodes": 5694,
-        "tcpProbeEndpoints": 5400,
-        "tcpOk": 2393,
-        "tested": 2393,
-        "found": 631,
-        "queued": 631,
+        "okSources": 87,
+        "links": 140378,
+        "parsed": 132425,
+        "deduped": 45544,
+        "shardNodes": 5693,
+        "tcpProbeEndpoints": 5413,
+        "tcpOk": 2386,
+        "tested": 2386,
+        "found": 599,
+        "queued": 599,
         "security": {
-          "checked": 132479,
-          "repaired": 22973,
+          "checked": 132425,
+          "repaired": 22969,
           "dropped": 1905,
           "dropReasons": {
             "weak-shadowsocks-encryption": 1788,
@@ -36,144 +36,57 @@
           }
         }
       },
-      "candidates": 631
+      "candidates": 599
     },
     {
       "file": "shard-1-of-8.json",
       "shard": 1,
       "totalShards": 8,
-      "updatedAt": "2026-12-29T16:27:43.329Z",
-      "stats": {
-        "sources": 92,
-        "okSources": 88,
-        "links": 140442,
-        "parsed": 132479,
-        "deduped": 45545,
-        "shardNodes": 5693,
-        "tcpProbeEndpoints": 5417,
-        "tcpOk": 2407,
-        "tested": 2407,
-        "found": 567,
-        "queued": 567,
-        "security": {
-          "checked": 132479,
-          "repaired": 22973,
-          "dropped": 1905,
-          "dropReasons": {
-            "weak-shadowsocks-encryption": 1788,
-            "invalid-address": 117
-          }
-        }
-      },
-      "candidates": 567
-    },
-    {
-      "file": "shard-2-of-8.json",
-      "shard": 2,
-      "totalShards": 8,
-      "updatedAt": "2026-12-29T16:28:13.433Z",
-      "stats": {
-        "sources": 92,
-        "okSources": 88,
-        "links": 140442,
-        "parsed": 132479,
-        "deduped": 45545,
-        "shardNodes": 5693,
-        "tcpProbeEndpoints": 5382,
-        "tcpOk": 2430,
-        "tested": 2430,
-        "found": 613,
-        "queued": 613,
-        "security": {
-          "checked": 132479,
-          "repaired": 22973,
-          "dropped": 1905,
-          "dropReasons": {
-            "weak-shadowsocks-encryption": 1788,
-            "invalid-address": 117
-          }
-        }
-      },
-      "candidates": 613
-    },
-    {
-      "file": "shard-3-of-8.json",
-      "shard": 3,
-      "totalShards": 8,
-      "updatedAt": "2026-12-29T16:26:54.191Z",
+      "updatedAt": "2026-12-29T16:43:43.565Z",
       "stats": {
         "sources": 92,
         "okSources": 87,
-        "links": 140414,
-        "parsed": 132451,
+        "links": 140378,
+        "parsed": 132425,
         "deduped": 45544,
         "shardNodes": 5693,
-        "tcpProbeEndpoints": 5410,
-        "tcpOk": 2445,
-        "tested": 2445,
-        "found": 635,
-        "queued": 635,
-        "security": {
-          "checked": 132451,
-          "repaired": 22973,
-          "dropped": 1905,
-          "dropReasons": {
-            "weak-shadowsocks-encryption": 1788,
-            "invalid-address": 117
-          }
-        }
-      },
-      "candidates": 635
-    },
-    {
-      "file": "shard-4-of-8.json",
-      "shard": 4,
-      "totalShards": 8,
-      "updatedAt": "2026-12-29T16:27:23.540Z",
-      "stats": {
-        "sources": 92,
-        "okSources": 88,
-        "links": 140442,
-        "parsed": 132479,
-        "deduped": 45545,
-        "shardNodes": 5693,
-        "tcpProbeEndpoints": 5415,
-        "tcpOk": 2381,
-        "tested": 2381,
+        "tcpProbeEndpoints": 5418,
+        "tcpOk": 2385,
+        "tested": 2385,
         "found": 591,
         "queued": 591,
         "security": {
-          "checked": 132479,
-          "repaired": 22973,
-          "dropped": 1905,
+          "checked": 132425,
+          "repaired": 22969,
+          "dropped": 1906,
           "dropReasons": {
             "weak-shadowsocks-encryption": 1788,
-            "invalid-address": 117
+            "invalid-address": 118
           }
         }
       },
       "candidates": 591
     },
     {
-      "file": "shard-5-of-8.json",
-      "shard": 5,
+      "file": "shard-2-of-8.json",
+      "shard": 2,
       "totalShards": 8,
-      "updatedAt": "2026-12-29T16:27:38.905Z",
+      "updatedAt": "2026-12-29T16:45:13.166Z",
       "stats": {
         "sources": 92,
-        "okSources": 88,
-        "links": 140442,
-        "parsed": 132479,
-        "deduped": 45545,
+        "okSources": 87,
+        "links": 140378,
+        "parsed": 132425,
+        "deduped": 45544,
         "shardNodes": 5693,
-        "tcpProbeEndpoints": 5407,
-        "tcpOk": 2429,
-        "tested": 2429,
-        "found": 646,
-        "queued": 646,
+        "tcpProbeEndpoints": 5416,
+        "tcpOk": 2438,
+        "tested": 2438,
+        "found": 625,
+        "queued": 625,
         "security": {
-          "checked": 132479,
-          "repaired": 22973,
+          "checked": 132425,
+          "repaired": 22969,
           "dropped": 1905,
           "dropReasons": {
             "weak-shadowsocks-encryption": 1788,
@@ -181,65 +94,152 @@
           }
         }
       },
-      "candidates": 646
+      "candidates": 625
+    },
+    {
+      "file": "shard-3-of-8.json",
+      "shard": 3,
+      "totalShards": 8,
+      "updatedAt": "2026-12-29T16:44:50.721Z",
+      "stats": {
+        "sources": 92,
+        "okSources": 87,
+        "links": 140378,
+        "parsed": 132425,
+        "deduped": 45544,
+        "shardNodes": 5693,
+        "tcpProbeEndpoints": 5395,
+        "tcpOk": 2439,
+        "tested": 2439,
+        "found": 593,
+        "queued": 593,
+        "security": {
+          "checked": 132425,
+          "repaired": 22969,
+          "dropped": 1905,
+          "dropReasons": {
+            "weak-shadowsocks-encryption": 1788,
+            "invalid-address": 117
+          }
+        }
+      },
+      "candidates": 593
+    },
+    {
+      "file": "shard-4-of-8.json",
+      "shard": 4,
+      "totalShards": 8,
+      "updatedAt": "2026-12-29T16:44:50.320Z",
+      "stats": {
+        "sources": 92,
+        "okSources": 87,
+        "links": 140378,
+        "parsed": 132425,
+        "deduped": 45544,
+        "shardNodes": 5693,
+        "tcpProbeEndpoints": 5390,
+        "tcpOk": 2399,
+        "tested": 2399,
+        "found": 579,
+        "queued": 579,
+        "security": {
+          "checked": 132425,
+          "repaired": 22969,
+          "dropped": 1906,
+          "dropReasons": {
+            "weak-shadowsocks-encryption": 1788,
+            "invalid-address": 118
+          }
+        }
+      },
+      "candidates": 579
+    },
+    {
+      "file": "shard-5-of-8.json",
+      "shard": 5,
+      "totalShards": 8,
+      "updatedAt": "2026-12-29T16:45:37.118Z",
+      "stats": {
+        "sources": 92,
+        "okSources": 87,
+        "links": 140378,
+        "parsed": 132425,
+        "deduped": 45544,
+        "shardNodes": 5693,
+        "tcpProbeEndpoints": 5427,
+        "tcpOk": 2394,
+        "tested": 2394,
+        "found": 639,
+        "queued": 639,
+        "security": {
+          "checked": 132425,
+          "repaired": 22969,
+          "dropped": 1905,
+          "dropReasons": {
+            "weak-shadowsocks-encryption": 1788,
+            "invalid-address": 117
+          }
+        }
+      },
+      "candidates": 639
     },
     {
       "file": "shard-6-of-8.json",
       "shard": 6,
       "totalShards": 8,
-      "updatedAt": "2026-12-29T16:28:08.147Z",
+      "updatedAt": "2026-12-29T16:44:47.845Z",
       "stats": {
         "sources": 92,
-        "okSources": 88,
-        "links": 140442,
-        "parsed": 132479,
-        "deduped": 45545,
+        "okSources": 87,
+        "links": 140378,
+        "parsed": 132425,
+        "deduped": 45544,
         "shardNodes": 5693,
-        "tcpProbeEndpoints": 5387,
-        "tcpOk": 2395,
-        "tested": 2395,
-        "found": 628,
-        "queued": 628,
+        "tcpProbeEndpoints": 5402,
+        "tcpOk": 2491,
+        "tested": 2491,
+        "found": 679,
+        "queued": 679,
         "security": {
-          "checked": 132479,
-          "repaired": 22973,
-          "dropped": 1905,
+          "checked": 132425,
+          "repaired": 22969,
+          "dropped": 1906,
           "dropReasons": {
             "weak-shadowsocks-encryption": 1788,
-            "invalid-address": 117
+            "invalid-address": 118
           }
         }
       },
-      "candidates": 628
+      "candidates": 679
     },
     {
       "file": "shard-7-of-8.json",
       "shard": 7,
       "totalShards": 8,
-      "updatedAt": "2026-12-29T16:28:21.428Z",
+      "updatedAt": "2026-12-29T16:45:54.966Z",
       "stats": {
         "sources": 92,
         "okSources": 87,
-        "links": 140414,
-        "parsed": 132451,
+        "links": 140378,
+        "parsed": 132425,
         "deduped": 45544,
         "shardNodes": 5693,
-        "tcpProbeEndpoints": 5424,
-        "tcpOk": 2478,
-        "tested": 2478,
-        "found": 622,
-        "queued": 622,
+        "tcpProbeEndpoints": 5392,
+        "tcpOk": 2427,
+        "tested": 2427,
+        "found": 631,
+        "queued": 631,
         "security": {
-          "checked": 132451,
-          "repaired": 22973,
-          "dropped": 1905,
+          "checked": 132425,
+          "repaired": 22969,
+          "dropped": 1906,
           "dropReasons": {
             "weak-shadowsocks-encryption": 1788,
-            "invalid-address": 117
+            "invalid-address": 118
           }
         }
       },
-      "candidates": 622
+      "candidates": 631
     }
   ]
 }
