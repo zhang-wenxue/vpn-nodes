@@ -22,11 +22,10 @@ GitHub Actions 的服务器在海外，测出的“可用节点”在国内网�
 ### 云端预筛（GitHub Actions，与本机并行）
 
 - workflow：`.github/workflows/update-remote-candidates.yml`
-- 每 2 小时（UTC `17 */2 * * *`，即北京时间 08:17、10:17、12:17…）自动运行，也可以在 GitHub Actions 页面手动点 **Run workflow**
+- 由仓库外的 Cloudflare Worker Cron 每 2 小时（UTC `17 */2 * * *`，即北京时间 08:17、10:17、12:17…）调用 GitHub API `workflow_dispatch` 触发，也可以在 GitHub Actions 页面手动点 **Run workflow**
 - **不再检查本机心跳**：无论电脑是否开机都会启动 8 个 matrix 分片并行抓源/安全处理/去重/TCP+代理预筛
 - 合并后只写入 `data/remote-candidates.json` 和 `data/remote-stats.json`，**不会覆盖正式订阅**
 - 本机下轮运行时读取候选队列，仍需本机重新验证后才会进入正式订阅
-- 如果 GitHub 自带 `schedule` 延迟或漏触发，可用外部定时器调用 `workflow_dispatch`（需要 Actions 写权限的 PAT）
 - 安全处理在分片内完成：解析后自动移除 `allowInsecure` / `skip-cert-verify` 等关闭 TLS 校验的参数并重新验证；无法安全修复的节点剔除并在分片统计 `security` 中记录数量与原因
 
 ## 计划任务注册（隐藏窗口，每 2 小时）
@@ -61,20 +60,16 @@ Get-Content (Get-ChildItem "D:\dsh web\vpn-nodes-app\logs\local-update-*.log" | 
 Unregister-ScheduledTask -TaskName "vpn-nodes-local-update" -Confirm:$false
 ```
 
-## GitHub 定时触发兜底（Windows 计划任务，每 2 小时）
+## 外部定时调度（Cloudflare Worker，仓库外）
 
-GitHub 自带 `schedule` 可能延迟或漏触发。本机额外注册计划任务 `vpn-nodes-remote-trigger`，每 2 小时隐藏调用 `scripts/trigger-remote.ps1`，通过 GitHub API 触发 `workflow_dispatch`（如果已有运行中的任务会自动跳过；使用本机已配置的 git 凭据，不需要单独保存 token）。
+GitHub 自带 `schedule` 实测延迟/未触发，云端预筛改由仓库外的常驻定时器触发：
 
-```powershell
-$root = "D:\dsh web\vpn-nodes-app"
-$action = New-ScheduledTaskAction -Execute "wscript.exe" -Argument ('//B //Nologo "{0}"' -f (Join-Path $root "scripts\run-trigger-remote.vbs"))
-$t1 = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
-$t2 = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(3) -RepetitionInterval (New-TimeSpan -Hours 2)
-$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Hidden
-Register-ScheduledTask -TaskName "vpn-nodes-remote-trigger" -Action $action -Trigger $t1,$t2 -Settings $settings -Force
-```
-
-日志：`logs/trigger-remote-YYYYMMDD.log`。
+- 代码位置：`D:\dsh web\vpn-nodes-scheduler`（不在本仓库内，不随本仓库提交）
+- 调度：Cloudflare Worker Cron Trigger `17 */2 * * *`（UTC，即北京时间 08:17、10:17、12:17…）
+- 行为：调用 GitHub API `workflow_dispatch` 触发 `update-remote-candidates.yml`；如果已有排队/运行中的 run 会自动跳过
+- 凭据：Worker Secret `GITHUB_TOKEN`（Fine-grained PAT，仅授权本仓库 `Actions: Read and write`）
+- 本机不再注册任何 `vpn-nodes-remote-trigger` 计划任务，旧的本机触发脚本已移除
+- Worker 的部署、日志、手动测试命令见该目录 `README.md`
 
 ## 说明
 
