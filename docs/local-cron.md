@@ -61,6 +61,21 @@ Get-Content (Get-ChildItem "D:\dsh web\vpn-nodes-app\logs\local-update-*.log" | 
 Unregister-ScheduledTask -TaskName "vpn-nodes-local-update" -Confirm:$false
 ```
 
+## GitHub 定时触发兜底（Windows 计划任务，每 2 小时）
+
+GitHub 自带 `schedule` 可能延迟或漏触发。本机额外注册计划任务 `vpn-nodes-remote-trigger`，每 2 小时隐藏调用 `scripts/trigger-remote.ps1`，通过 GitHub API 触发 `workflow_dispatch`（如果已有运行中的任务会自动跳过；使用本机已配置的 git 凭据，不需要单独保存 token）。
+
+```powershell
+$root = "D:\dsh web\vpn-nodes-app"
+$action = New-ScheduledTaskAction -Execute "wscript.exe" -Argument ('//B //Nologo "{0}"' -f (Join-Path $root "scripts\run-trigger-remote.vbs"))
+$t1 = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+$t2 = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(3) -RepetitionInterval (New-TimeSpan -Hours 2)
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Hidden
+Register-ScheduledTask -TaskName "vpn-nodes-remote-trigger" -Action $action -Trigger $t1,$t2 -Settings $settings -Force
+```
+
+日志：`logs/trigger-remote-YYYYMMDD.log`。
+
 ## 说明
 
 - 本机需要配置可免密 `git push` 的 GitHub 凭据（当前仓库已配置）。

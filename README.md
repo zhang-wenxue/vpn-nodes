@@ -83,6 +83,7 @@ node scripts/check_nodes.mjs --limit 20
 - `index.html`：前端页面（离线可开，支持一键复制全部）
 - `scripts/check_nodes.mjs`：抓取/清洗/批量测通/稳定性复测/测速/排序脚本
 - `scripts/local-update.ps1` / `run-local-update.vbs`：本机每 2 小时隐藏窗口更新
+- `scripts/trigger-remote.ps1` / `run-trigger-remote.vbs`：每 2 小时通过 API 触发 GitHub matrix 预筛（schedule 漏触发兜底）
 - `scripts/merge_remote_candidates.mjs`：合并 GitHub 分片候选队列
 - 安全处理统计记录在 `data/nodes.json` / `data/remote-stats.json` 的 `security` 字段中
 - `data/nodes.json`：机器可读结果
