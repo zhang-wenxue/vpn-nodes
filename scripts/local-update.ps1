@@ -57,6 +57,35 @@ try {
   }
   Log "node check finished"
 
+  # Quality guard: never overwrite the published subscription with an empty or degraded result.
+  $minStableNodes = 3
+  $stableCount = @(Get-Content -LiteralPath "data/sub.txt" -ErrorAction SilentlyContinue | Where-Object { $_.Trim() }).Count
+  $okSources = 0
+  $totalSources = 0
+  $statsOk = $true
+  if (Test-Path "data/source-stats.json") {
+    try {
+      $stats = Get-Content -LiteralPath "data/source-stats.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+      $props = @($stats.sources.PSObject.Properties)
+      $totalSources = $props.Count
+      $okSources = @($props | Where-Object { $_.Value.lastLinks -gt 0 }).Count
+    } catch {
+      Log ("quality guard: failed to read source stats: " + $_.Exception.Message)
+      $statsOk = $false
+    }
+  } else {
+    $statsOk = $false
+  }
+  $guardReasons = @()
+  if (-not $statsOk) { $guardReasons += "source stats unavailable" }
+  if ($totalSources -gt 0 -and $okSources -lt 1) { $guardReasons += "no source succeeded ($okSources/$totalSources)" }
+  if ($stableCount -lt $minStableNodes) { $guardReasons += "stable nodes $stableCount < $minStableNodes" }
+  if ($guardReasons.Count -gt 0) {
+    & git checkout -- data/nodes.json data/nodes.js data/sub.txt data/sub-base64.txt data/pinned.txt data/source-stats.json data/heartbeat.json
+    Log ("quality guard: skip publish (" + ($guardReasons -join "; ") + "); restored previous data")
+    exit 0
+  }
+
   & git add -- data/nodes.json data/nodes.js data/sub.txt data/sub-base64.txt data/pinned.txt data/source-stats.json data/heartbeat.json
   if ($LASTEXITCODE -ne 0) { throw "git add failed" }
   & git diff --cached --quiet
